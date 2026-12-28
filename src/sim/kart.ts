@@ -18,15 +18,15 @@ export function createKart(x: number, z: number, heading: number, tuning: KartTu
   }
 }
 
-/** Moves a kart on by one STEP. */
-export function stepKart(k: KartState, input: KartInput, tuning: KartTuning, world: World) {
+/** Moves a kart on by one STEP. `pace` is its share of the full top speed, which keeps rivals beatable. */
+export function stepKart(k: KartState, input: KartInput, tuning: KartTuning, world: World, pace = 1) {
   k.bounce = approach(k.bounce, 0, STEP, 7)
-  drive(k, input, tuning)
+  drive(k, input, tuning, pace)
   move(k, tuning, world)
   followGround(k, tuning, world)
 }
 
-function drive(k: KartState, input: KartInput, t: KartTuning) {
+function drive(k: KartState, input: KartInput, t: KartTuning, pace: number) {
   const gas = clamp(input.gas, -1, 1), wanted = clamp(input.steer, -1, 1)
   // Drift: hold while turning at speed. Letting go after a while pays out a boost
   if (input.drift && k.grounded && k.speed > t.drift.minSpeed) {
@@ -43,7 +43,7 @@ function drive(k: KartState, input: KartInput, t: KartTuning) {
   }
   k.boostTime = Math.max(0, k.boostTime - STEP)
 
-  const boosting = k.boostTime > 0, top = t.topSpeed * (boosting ? t.boost.speedFactor : 1), pull = boosting ? 1 : gas
+  const boosting = k.boostTime > 0, top = t.topSpeed * pace * (boosting ? t.boost.speedFactor : 1), pull = boosting ? 1 : gas
   const ratio = clamp(Math.abs(k.speed) / top, 0, 1), rolling = k.speed > 0.4
   let target = 0, rate = t.coastDeceleration
   if (pull > 0.05) {
@@ -145,4 +145,14 @@ function followGround(k: KartState, t: KartTuning, world: World) {
     k.groundRoll = approach(k.groundRoll, 0, STEP, 3)
     k.y = Math.max(ground, k.y + k.fallSpeed * STEP)
   }
+}
+
+/** Another kart is in the way: moved aside by `way`, and its speed changed by `kick`. */
+export function pushKart(k: KartState, way: Vec3, kick: Vec3, tuning: KartTuning, world: World) {
+  const share = world.sweep(k, way, tuning.hull.radius)?.share ?? 1, f = forward(k.heading), r = right(k.heading)
+  k.x += way.x * share
+  k.z += way.z * share
+  k.speed += kick.x * f.x + kick.z * f.z
+  k.slide += kick.x * r.x + kick.z * r.z
+  k.bounce = Math.max(k.bounce, Math.min(0.6, Math.hypot(kick.x, kick.z) / 9))
 }

@@ -9,6 +9,8 @@ export class ChaseCamera {
   private yaw = 0; private pitch = 0; private idle = 101; private front = false
   private zoom: number; private arm: number; private fov: number
   private heading: number | null = null
+  /** 0-1 from the settings. */
+  speed = 0.5; viewWidth = 0.5
   private readonly pivot = new THREE.Vector3()
   private readonly tuning: KartTuning; private readonly world: World
   constructor(tuning: KartTuning, world: World) {
@@ -28,8 +30,8 @@ export class ChaseCamera {
     if (Math.abs(look.yaw) + Math.abs(look.pitch) > 1e-4) {
       this.idle = 0
       this.front = false
-      this.yaw += look.yaw
-      this.pitch = clamp(this.pitch + look.pitch, -42, 20)
+      this.yaw += look.yaw * (0.4 + 1.2 * this.speed)
+      this.pitch = clamp(this.pitch + look.pitch * (0.4 + 1.2 * this.speed), -42, 20)
     } else {
       this.idle += dt
       const back = this.idle > 100 || (this.idle > 1.4 && Math.abs(k.speed) > 2.5)
@@ -61,8 +63,28 @@ export class ChaseCamera {
 
     // Opens up with speed. The angle is across the screen, as in Unreal; three.js wants it from top to bottom
     const ratio = Math.min(1, Math.abs(k.speed) / this.tuning.topSpeed)
-    this.fov = approach(this.fov, lerp(c.fov, c.fovAtTopSpeed, ratio) + (k.boostTime > 0 ? c.boostFov : 0), dt, 4)
+    this.fov = approach(this.fov, 68 + 20 * this.viewWidth + (c.fovAtTopSpeed - c.fov) * ratio + (k.boostTime > 0 ? c.boostFov : 0), dt, 4)
+    this.applyView()
+  }
+
+  private applyView() {
     this.camera.fov = (2 * Math.atan(Math.tan((this.fov * DEG) / 2) / Math.max(1.2, this.camera.aspect))) / DEG
     this.camera.updateProjectionMatrix()
+  }
+
+  /** Behind the menus the camera floats in front of the cat, and goes closer while one is being chosen. */
+  showcase(k: KartState, near: boolean, now: number, dt: number) {
+    if (this.heading !== null || this.arm > 3.4) this.arm = 3.3
+    this.heading = null // driving starts behind the kart again
+    this.arm = approach(this.arm, near ? 2.62 : 3.3, dt, 5)
+    const yaw = k.heading + (158 + 16 * Math.sin(now * 0.22)) * DEG, pitch = -5 * DEG
+    const view = new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch))
+    const aside = 0.78 * clamp(this.camera.aspect - 0.8, 0, 1) // the menu is on the left, so the cat goes to the right
+    this.camera.position.set(k.x, k.y + 0.14, k.z).addScaledVector(view, -this.arm)
+    this.camera.position.x += Math.sin(yaw) * aside
+    this.camera.position.z -= Math.cos(yaw) * aside
+    this.camera.lookAt(this.camera.position.clone().add(view))
+    this.fov = 50
+    this.applyView()
   }
 }

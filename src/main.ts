@@ -2,98 +2,205 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { ChaseCamera } from './game/camera.ts'
 import { bytes, json } from './game/files.ts'
+import { Gates } from './game/gates.ts'
 import { Controls } from './game/input.ts'
-import { type CatLook, loadKart } from './game/kartView.ts'
+import { type CatLook, loadKarts } from './game/kartView.ts'
 import { loadRoom, sunlight } from './game/room.ts'
 import { Sound } from './game/sound.ts'
-import { STEP, stepKart } from './sim/kart.ts'
+import { loadRecords, loadSettings, saveRecords, saveSettings, type Settings } from './game/store.ts'
+import { el, UI } from './game/ui.ts'
+import { STEP } from './sim/kart.ts'
 import { lerp } from './sim/math.ts'
-import { autopilot, putBack, startKart, wrongWay } from './sim/track.ts'
+import { type Course, createRace, type Entry, putBack, type Race, stepRace } from './sim/race.ts'
 import type { KartInput, KartState, KartTuning, TrackData } from './sim/types.ts'
 import { createWorld } from './sim/world.ts'
 
-const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const options = new URLSearchParams(location.search) // ?cat=ginger, ragdoll or calico; ?auto lets the cat drive itself
+const options = new URLSearchParams(location.search) // ?auto lets the player's cat drive itself, for trying things out
+const IDLE: KartInput = { gas: 0, steer: 0, drift: false }
+const QUALITY = { low: { shadow: 1024, pixels: 0.75 }, medium: { shadow: 2048, pixels: 1 }, high: { shadow: 4096, pixels: 1.5 } }
 
 async function main() {
   const canvas = el<HTMLCanvasElement>('view')
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.shadowMap.enabled = true
   renderer.toneMapping = THREE.NeutralToneMapping
-  renderer.toneMappingExposure = 1
   const sharpness = Math.min(8, renderer.capabilities.getMaxAnisotropy())
 
   let loaded = 0
   const jobs = 6, step = <T>(p: Promise<T>) => p.then(v => { el('loading-bar').style.transform = `scaleX(${++loaded / jobs})`; return v })
   const tuningJob = step(json<KartTuning>('data/kart.json')), catsJob = step(json<{ cats: CatLook[] }>('data/cats.json'))
-  const [tuning, track, world, room, view] = await Promise.all([
-    tuningJob, step(json<TrackData>('data/track.json')), step(bytes('models/room_collision.glb').then(createWorld)), step(loadRoom(sharpness)),
-    step(Promise.all([tuningJob, catsJob]).then(([t, { cats }]) => loadKart(cats.find(c => c.id === options.get('cat')) ?? cats[0], t, sharpness))),
-    catsJob,
+  const [tuning, { cats }, track, world, room, views] = await Promise.all([
+    tuningJob, catsJob, step(json<TrackData>('data/track.json')), step(bytes('models/room_collision.glb').then(createWorld)), step(loadRoom(sharpness)),
+    step(Promise.all([tuningJob, catsJob]).then(([t, c]) => loadKarts(c.cats, t, sharpness))),
   ])
+  const course: Course = { track, tuning, world }
 
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(0xa9cdea)
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
   scene.environmentIntensity = 0.3
-  scene.add(room, view.root, new THREE.HemisphereLight(0xffe8c8, 0xc08a55, 1.7))
-  const sun = sunlight(room, Math.min(4096, renderer.capabilities.maxTextureSize))
-  scene.add(sun, sun.target)
+  const sun = sunlight(room, 4096), glow = new THREE.PointLight(0xff7a20, 0, 5), gates = new Gates(track)
+  scene.add(room, sun, sun.target, new THREE.HemisphereLight(0xffe8c8, 0xc08a55, 1.7), gates.root, ...[...views.values()].map(v => v.root))
   const chase = new ChaseCamera(tuning, world), controls = new Controls(canvas), sound = new Sound()
 
+  let settings = loadSettings()
+  const keepRecords = () => { if (!options.has('auto')) saveRecords(records) } // a cat driving itself sets no records
+  const records = loadRecords(), asked = options.get('cat')
+  if (asked) settings.cat = asked
+  if (!cats.some(c => c.id === settings.cat)) settings.cat = cats[0].id
+
   const resize = () => {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
+    renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[settings.quality]?.pixels ?? 1))
     renderer.setSize(innerWidth, innerHeight, false)
     chase.camera.aspect = innerWidth / innerHeight
   }
+  const apply = (s: Settings) => {
+    settings = s
+    const size = Math.min(QUALITY[s.quality]?.shadow ?? 2048, renderer.capabilities.maxTextureSize)
+    if (sun.shadow.mapSize.x !== size) {
+      sun.shadow.mapSize.set(size, size)
+      sun.shadow.map?.dispose()
+      sun.shadow.map = null
+    }
+    chase.speed = s.cameraSpeed
+    chase.viewWidth = s.viewWidth
+    sound.volumes = { master: s.master, engine: s.engine, effects: s.effects }
+    resize()
+  }
+  apply(settings)
   addEventListener('resize', resize)
-  resize()
 
-  let kart = startKart(track, tuning), before = { ...kart }, input: KartInput = { gas: 0, steer: 0, drift: false }
-  let clock = 0, wrongFor = 0, last = performance.now()
+  // --- the race -------------------------------------------------------------------------------------------
+  let race: Race, before: KartState[] = [], inputs: KartInput[] = [], clock = 0, driveTime = 0, note = '', noteTime = 0
+  const say = (words: string, seconds: number) => { note = words; noteTime = seconds }
 
-  /** The drive runs in fixed steps; the picture shows the moment between the last two. */
+  /** The player gets the chosen cat. Every rival keeps its own, and the one whose cat was taken gets the first cat instead. */
+  function setUp(mode: Race['mode'], rivals: boolean) {
+    const mine = cats.find(c => c.id === settings.cat)!
+    const entries: Entry[] = [{ cat: mine.id, skill: mine.skill, lane: 0, bot: options.has('auto') }]
+    if (rivals) for (const c of cats.slice(1)) {
+      const driver = c === mine ? cats[0] : c
+      entries.push({ cat: driver.id, skill: driver.skill, lane: c.lane, bot: true })
+    }
+    race = createRace(course, entries, mode, settings.rivals === 'none' ? 'normal' : settings.rivals, Date.now())
+    before = race.racers.map(r => ({ ...r.kart }))
+    inputs = race.racers.map(() => IDLE)
+    clock = driveTime = noteTime = 0
+    for (const [id, v] of views) {
+      v.root.visible = entries.some(e => e.cat === id)
+      v.carry(null)
+    }
+    views.get(mine.id)!.carry(glow)
+    chase.snap()
+  }
+
+  function start(mode: Race['mode']) {
+    setUp(mode, mode === 'race' && settings.rivals !== 'none')
+    go('drive')
+    if (mode === 'race') sound.play('race_beep')
+  }
+  function go(screen: UI['screen']) {
+    ui.go(screen)
+    controls.driving = screen === 'drive'
+    controls.release()
+  }
+  function toMenu() {
+    setUp('free', false)
+    ui.showRecords(records)
+    go('menu')
+  }
+  function back() {
+    if (ui.settingsOpen) ui.closeSettings()
+    else if (ui.screen === 'drive') go('pause')
+    else if (ui.screen === 'pause') go('drive')
+    else if (ui.screen === 'choose') toMenu()
+  }
+  const ui = new UI(cats, track, settings, {
+    race: () => start('race'), roam: () => start('free'), restart: () => start(race.mode), choose: () => go('choose'), resume: () => go('drive'), menu: toMenu, back,
+    pickCat: id => { settings.cat = id; saveSettings(settings); setUp('free', false) },
+    settings: s => { apply(s); saveSettings(s) },
+    sound: name => sound.play(name),
+  })
+  const pauseIfDriving = () => { if (ui.screen === 'drive' && !options.has('auto')) go('pause') }
+  addEventListener('blur', pauseIfDriving)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pauseIfDriving() })
+
+  function tick() {
+    before = race.racers.map(r => ({ ...r.kart }))
+    inputs = race.racers.map((r, i) => (i === 0 && !r.bot ? controls.drive() : { gas: 1, steer: r.kart.steer, drift: false }))
+    if (ui.screen === 'results' || ui.screen === 'drive') for (const e of stepRace(race, inputs, course)) {
+      if (e.type === 'beep') sound.play('race_beep')
+      else if (e.type === 'go') { sound.play('race_go'); say('Go!', 1.3) }
+      else if (e.type === 'bump') { if (e.racers.includes(0)) sound.play('race_bump', Math.min(1, e.strength / 5)) }
+      else if (e.racer !== 0) continue
+      else if (e.type === 'gate') { if (race.racers[0].nextGate !== 1) sound.play('race_gate') }
+      else if (e.type === 'lap') {
+        const record = records.bestLap === 0 || e.time < records.bestLap
+        if (record) { records.bestLap = e.time; keepRecords() }
+        if (race.racers[0].lap <= track.laps) {
+          sound.play('race_lap')
+          say(record ? 'New best lap!' : race.racers[0].lap === track.laps ? 'Last lap!' : 'Next lap', 2.2)
+        }
+      } else {
+        const time = race.racers[0].finishTime, record = records.bestRace === 0 || time < records.bestRace
+        if (record) { records.bestRace = time; keepRecords() }
+        sound.play('race_win')
+        ui.results(race, race.racers[0], records, record)
+        go('results')
+      }
+    }
+    race.racers.forEach((r, i) => { if (Math.hypot(r.kart.x - before[i].x, r.kart.z - before[i].z) > 2) before[i] = { ...r.kart } }) // put back on the track: no gliding there
+  }
+
+  /** The race runs in fixed steps; the picture shows the moment between the last two. */
   const between = (a: KartState, b: KartState, t: number): KartState => ({
     ...b, x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t), heading: lerp(a.heading, b.heading, t),
     groundPitch: lerp(a.groundPitch, b.groundPitch, t), groundRoll: lerp(a.groundRoll, b.groundRoll, t),
   })
 
-  const frame = (now: number) => {
-    const dt = Math.min(0.1, Math.max(0.0001, (now - last) / 1000))
-    last = now
-    const { look, reset, mute } = controls.frame(dt)
-    if (mute) sound.toggle()
-    if (reset || kart.y < -5) {
-      before = { ...(kart = putBack(track, kart, tuning)) }
+  let last = performance.now()
+  function frame(ms: number) {
+    const dt = Math.min(0.1, Math.max(0.0001, (ms - last) / 1000)), now = ms / 1000
+    last = ms
+    const pressed = controls.frame(dt)
+    if (pressed.mute) sound.toggle()
+    if (pressed.back) back()
+    if (ui.menuOpen) {
+      if (pressed.menuStep) ui.moveFocus(pressed.menuStep)
+      if (pressed.menuPress) ui.press()
+    }
+    const showcase = ui.screen === 'menu' || ui.screen === 'choose', running = ui.screen !== 'pause'
+    if (pressed.reset && ui.screen === 'drive' && race.countdown <= 0) {
+      putBack(race, 0, course)
+      before[0] = { ...race.racers[0].kart }
       chase.snap()
     }
-    for (clock += dt; clock >= STEP; clock -= STEP) {
-      before = { ...kart }
-      input = options.has('auto') ? autopilot(track, kart) : controls.drive()
-      stepKart(kart, input, tuning, world)
-    }
-    const shown = between(before, kart, clock / STEP)
-    const { lit, gas, ratio } = view.update(shown, input, now / 1000, dt)
-    sound.update(kart, gas, ratio, lit)
-    chase.update(shown, look, dt)
-    view.shade(world.groundBelow(shown.x, shown.y + 0.4, shown.z, 9))
+    if (running) for (clock += dt; clock >= STEP; clock -= STEP) tick()
+    if (ui.screen === 'drive') { driveTime += dt; noteTime -= dt }
 
-    const boosting = kart.boostTime > 0, charge = boosting ? kart.boostTime / tuning.drift.maxBoostTime : Math.min(1, kart.driftTime / tuning.drift.chargeTime)
-    el('kmh').textContent = String(Math.round(Math.abs(kart.speed) * 3.6))
-    el('boost-bar').style.transform = `scaleX(${charge})`
-    el('boost-text').textContent = boosting ? 'boost!' : charge >= 1 ? 'let go to boost' : charge > 0 ? 'charging…' : 'drift to charge a boost'
-    wrongFor = wrongWay(track, kart) ? wrongFor + dt : 0
-    el('notice').hidden = wrongFor < 1
-    el('notice').textContent = 'Wrong way!'
+    const shown = race.racers.map((r, i) => between(before[i], r.kart, Math.min(1, clock / STEP))), me = race.racers[0]
+    if (running) race.racers.forEach((r, i) => {
+      const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
+      view.shade(world.groundBelow(shown[i].x, shown[i].y + 0.4, shown[i].z, 9))
+      if (lit && i === 0) sound.play('race_boost')
+    })
+    if (showcase) chase.showcase(shown[0], ui.screen === 'choose', now, dt)
+    else if (running) chase.update(shown[0], pressed.look, dt)
+    gates.update(race.mode === 'race' && race.countdown <= 0 && !me.finished && !showcase ? me.nextGate : null, now, dt)
+    chase.camera.updateMatrixWorld()
+    sound.update(race.racers.map((r, i) => ({ kart: r.kart, gas: Math.abs(inputs[i].gas) })), tuning.topSpeed, chase.camera, showcase || !running)
+    if (ui.screen === 'drive') ui.hud(race, me, tuning, records, noteTime > 0 ? note : '', driveTime)
+    else if (ui.screen === 'results') ui.standings(race)
     renderer.render(scene, chase.camera)
   }
 
-  if (import.meta.env.DEV) Object.assign(window, { nyankart: { get kart() { return kart }, renderer, scene, camera: chase.camera } }) // for looking inside while developing
-  view.update(kart, input, 0, STEP)
-  chase.update(kart, { yaw: 0, pitch: 0, zoom: 0, flip: false }, STEP)
+  if (import.meta.env.DEV) Object.assign(window, { nyankart: { get race() { return race }, renderer, scene, camera: chase.camera, ui } }) // for looking inside while developing
+  toMenu()
+  for (const v of views.values()) v.root.visible = true // so that all their materials are ready before the first race
+  chase.showcase(race!.racers[0].kart, false, 0, STEP)
   await renderer.compileAsync(scene, chase.camera)
+  toMenu()
   el('loading').hidden = true
-  el('hud').hidden = false
   last = performance.now()
   renderer.setAnimationLoop(frame)
 }

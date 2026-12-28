@@ -8,12 +8,80 @@
   </head>
   <body>
     <canvas id="view"></canvas>
-    <div id="loading" role="status"><p id="loading-text">Loading the living room…</p><div class="bar"><i id="loading-bar"></i></div></div>
-    <p id="notice" role="status" hidden></p>
+
     <div id="hud" hidden>
-      <div id="keys"><b>W S</b> drive <b>A D</b> steer <b>Space</b> drift <b>Q E</b> look round <b>C</b> see the cat <b>R</b> back on track <b>M</b> sound</div>
-      <div id="speed"><span><strong id="kmh">0</strong> km/h</span><div class="bar"><i id="boost-bar"></i></div><small id="boost-text">drift to charge a boost</small></div>
+      <div id="laps" class="glass"><strong id="place"></strong><b id="lap"></b><strong id="time"></strong><small id="best"></small><small id="last"></small></div>
+      <div id="map"></div>
+      <div id="count" role="status"></div>
+      <div id="note" role="status"></div>
+      <div id="keys" class="glass"><span><b>W S</b> drive</span><span><b>A D</b> steer</span><span><b>Space</b> drift</span><span><b>Q E</b> look round</span><span><b>C</b> see the cat</span><span><b>R</b> back on track</span><span><b>M</b> sound</span><span><b>Esc</b> menu</span></div>
+      <div id="speed" class="glass"><span><strong id="kmh">0</strong> km/h</span><div class="bar"><i id="boost-bar"></i></div><small id="boost-text"></small></div>
     </div>
+
+    <main id="menu" class="side" hidden>
+      <h1><span class="sr">Nyankart</span><span aria-hidden="true">Nyan<em>kart</em></span></h1>
+      <div class="list">
+        <button type="button" id="race" class="main">Race - 3 laps</button>
+        <button type="button" id="roam">Drive around freely</button>
+        <button type="button" id="cat">Choose your cat</button>
+        <button type="button" data-open="settings">Settings</button>
+      </div>
+      <p id="records"></p>
+    </main>
+
+    <section id="choose" class="side" aria-labelledby="choose-title" hidden>
+      <h2 id="choose-title">Choose your cat</h2>
+      <p>They all drive the same. The other three race against you.</p>
+      <div id="cards"></div>
+      <button type="button" id="chosen" class="main">Done</button>
+    </section>
+
+    <section id="pause" class="over" aria-labelledby="pause-title" hidden>
+      <div class="panel list">
+        <h2 id="pause-title">Paused</h2>
+        <button type="button" id="resume" class="main">Keep driving</button>
+        <button type="button" id="restart">Start again</button>
+        <button type="button" data-open="settings">Settings</button>
+        <button type="button" id="to-menu">Main menu</button>
+      </div>
+    </section>
+
+    <section id="results" class="over" aria-labelledby="results-title" hidden>
+      <div class="panel list">
+        <h2 id="results-title"></h2>
+        <p id="results-note"></p>
+        <ol id="standings"></ol>
+        <dl>
+          <dt>Your time</dt><dd id="your-time"></dd>
+          <dt>Fastest lap</dt><dd id="fastest-lap"></dd>
+          <dt>Best race so far</dt><dd id="best-race"></dd>
+          <dt>Best lap so far</dt><dd id="best-lap"></dd>
+        </dl>
+        <button type="button" id="again" class="main">Race again</button>
+        <button type="button" id="results-menu">Main menu</button>
+      </div>
+    </section>
+
+    <section id="settings" class="over" aria-labelledby="settings-title" hidden>
+      <div class="panel">
+        <h2 id="settings-title">Settings</h2>
+        <h3>Race</h3>
+        <label>Rivals <select name="rivals"><option value="none">None</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+        <h3>Picture</h3>
+        <label>Quality <select name="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        <label>View width <input name="viewWidth" type="range" min="0" max="100" step="5" /><output></output></label>
+        <label>Camera speed <input name="cameraSpeed" type="range" min="0" max="100" step="5" /><output></output></label>
+        <label>Key hints <input name="hints" type="checkbox" /></label>
+        <h3>Sound</h3>
+        <label>Everything <input name="master" type="range" min="0" max="100" step="5" /><output></output></label>
+        <label>Engine <input name="engine" type="range" min="0" max="100" step="5" /><output></output></label>
+        <label>Tyres and menus <input name="effects" type="range" min="0" max="100" step="5" /><output></output></label>
+        <p>If the game stutters, try a lower quality first. A new choice of rivals counts from the next race.</p>
+        <div class="row"><button type="button" id="settings-reset">Back to default</button><button type="button" id="settings-done" class="main">Done</button></div>
+      </div>
+    </section>
+
+    <div id="loading" role="status"><p id="loading-text">Loading the living room…</p><div class="bar"><i id="loading-bar"></i></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

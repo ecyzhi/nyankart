@@ -1,6 +1,6 @@
 # Nyankart
 
-A cat kart racer for the browser, based on the Unreal game in `D:\repos\catcart`. So far one kart drives round the living room with drifting, boost, collisions and sound. Laps, rivals and menus come next, multiplayer later.
+A cat kart racer for the browser, based on the Unreal game in `D:\repos\catcart`. You race three other cats over three laps of the living room, or drive around freely. The cat's looks come next, multiplayer later.
 
 Built with TypeScript, three.js (drawing), Rapier (collisions) and Vite.
 
@@ -12,15 +12,15 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints. `npm test` checks the driving, `npm run build` makes the files to upload in `dist`. Add `?cat=ginger`, `ragdoll` or `calico` to the address for another cat, and `?auto` to let the cat drive itself.
+Then open the address it prints. `npm test` checks the driving and whole races, `npm run build` makes the files to upload in `dist`. Add `?cat=ginger`, `ragdoll` or `calico` to the address for another cat, and `?auto` to let the cat drive itself.
 
 ## Code
 
 | Folder | What is in it |
 |---|---|
-| `src/sim` | The driving. No drawing, clock or randomness, and always 60 steps a second, so a multiplayer server can run the same code. Keep it that way |
-| `src/game` | Everything you see and hear: room, kart, camera, controls, sound |
-| `tests` | Driving tests, run in Node.js without a browser |
+| `src/sim` | The driving (`kart.ts`) and the race: laps, checkpoints, rivals, bumps (`race.ts`). No drawing, clock or randomness, and always 60 steps a second, so a multiplayer server can run the same code. Keep it that way |
+| `src/game` | Everything you see and hear: room, karts, camera, gates, menus, controls, sound, saved settings |
+| `tests` | Driving and race tests, run in Node.js without a browser |
 
 ## Assets
 

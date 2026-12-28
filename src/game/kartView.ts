@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import { approach, clamp, DEG } from '../sim/math.ts'
-import type { KartInput, KartState, KartTuning } from '../sim/types.ts'
+import type { KartState, KartTuning } from '../sim/types.ts'
 import { model, url } from './files.ts'
 
 export interface CatLook {
-  id: string; name: string; coat: string; eyes: string
+  id: string; name: string; coat: string; eyes: string; portrait: string; mapColor: string; skill: number; lane: number
   kart: { paint: string | null; stripe: { color: string; halfWidth: number } | null; hub: string | null; rim: string | null }
 }
 
@@ -75,7 +75,8 @@ export class KartView {
   }
   private lean = 0; private driftAngle = 0; private spin = 0; private power = 0; private seenBoost = 0
   private readonly flames: ReturnType<typeof flame>[]
-  private readonly glow = new THREE.PointLight(0xff7a20, 0, 5)
+  /** The light of the boost flames. Only the player's kart carries one: every light slows down all surfaces. */
+  private glow: THREE.PointLight | null = null
   private readonly contact = contactShadow()
   private readonly parts
 
@@ -101,8 +102,8 @@ export class KartView {
       o.castShadow = o.receiveShadow = true
       const m = o.material as THREE.MeshStandardMaterial, wheel = /^Wheel/.test(o.name) || /^Wheel/.test(o.parent?.name ?? '')
       const body = o.name.startsWith('Body') || o.parent?.name === 'Body'
-      if (m.name === 'CatCoat') m.map = coat
-      else if (m.name === 'CatEye') m.map = eyes
+      if (m.name === 'CatCoat') (o.material = m.clone()).map = coat // every cat is a copy of one model
+      else if (m.name === 'CatEye') (o.material = m.clone()).map = eyes
       else if (m.name === 'K_Paint') o.material = wheel ? lacquer(m, look.kart.hub) : lacquer(m, look.kart.paint, body ? look.kart.stripe : null)
       else if (m.name === 'K_Cream') o.material = lacquer(m, null)
       else if (m.name === 'K_Trim' && body && look.kart.rim) (o.material = m.clone()).color.set(look.kart.rim)
@@ -123,8 +124,13 @@ export class KartView {
       p(name).add(f)
       return f
     })
-    this.glow.position.set(-1.1, 0.8, 0)
-    this.visual.add(this.glow)
+  }
+
+  carry(glow: THREE.PointLight | null) {
+    this.glow = glow
+    if (!glow) return
+    glow.position.set(-1.1, 0.8, 0)
+    this.visual.add(glow)
   }
 
   /** Puts the soft shadow on the ground; it fades as the kart jumps. */
@@ -135,7 +141,7 @@ export class KartView {
     this.contact.material.uniforms.strength.value = 0.6 * clamp(1 - height / 1.5, 0, 1)
   }
 
-  update(k: KartState, input: KartInput, now: number, dt: number) {
+  update(k: KartState, now: number, dt: number) {
     const t = this.tuning, ratio = clamp(Math.abs(k.speed) / t.topSpeed, 0, 1.3), { front, rear, steering, catBody, head, tail } = this.parts
     this.lean = approach(this.lean, clamp(k.turnRate / t.turnSpeed, -1.2, 1.2) * Math.min(1, ratio * 1.6), dt, 6)
     this.driftAngle = approach(this.driftAngle, k.driftSide * 17, dt, 7)
@@ -169,12 +175,13 @@ export class KartView {
       f.material.uniforms.time.value = now
       f.material.uniforms.power.value = this.power
     }
-    this.glow.intensity = this.power > 0.05 ? this.power * (3 + Math.sin(now * 41) + Math.sin(now * 67) * 0.7) : 0
-    return { lit, gas: Math.abs(input.gas), ratio }
+    if (this.glow) this.glow.intensity = this.power > 0.05 ? this.power * (3 + Math.sin(now * 41) + Math.sin(now * 67) * 0.7) : 0
+    return { lit }
   }
 }
 
-export async function loadKart(look: CatLook, tuning: KartTuning, sharpness: number) {
+/** One kart for every cat, all sharing the same shapes. */
+export async function loadKarts(looks: CatLook[], tuning: KartTuning, sharpness: number) {
   const [kart, cat] = await Promise.all([model('models/kart.glb'), model('models/cat.glb')])
-  return new KartView(kart, cat, look, tuning, sharpness)
+  return new Map(looks.map(look => [look.id, new KartView(kart.clone(true), cat.clone(true), look, tuning, sharpness)]))
 }

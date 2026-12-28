@@ -1,40 +1,49 @@
-import { createKart, forward } from './kart.ts'
-import { clamp, DEG, wrapAngle } from './math.ts'
-import type { KartInput, KartState, KartTuning, TrackData } from './types.ts'
+import { DEG } from './math.ts'
+import type { TrackData } from './types.ts'
 
-export function startKart(track: TrackData, tuning: KartTuning): KartState {
-  const [x, , z] = track.start.position
-  return createKart(x, z, -track.start.yawDegrees * DEG, tuning)
+export interface Place { x: number; z: number; heading: number }
+
+/** Point i of the middle line, counting on past the end into the next lap. */
+export const point = (track: TrackData, i: number) => {
+  const n = track.centre.length
+  return track.centre[((i % n) + n) % n]
 }
 
-export function nearestPoint(track: TrackData, x: number, z: number): number {
-  let best = 0, least = Infinity
-  track.centre.forEach(([px, pz], i) => {
-    const d = (px - x) ** 2 + (pz - z) ** 2
-    if (d < least) [best, least] = [i, d]
-  })
-  return best
+const away = (track: TrackData, i: number, x: number, z: number) => Math.hypot(point(track, i)[0] - x, point(track, i)[1] - z)
+
+/** Which way the track runs at point i, as a heading. */
+export function direction(track: TrackData, i: number, ahead = 1) {
+  const [x, z] = point(track, i), [ax, az] = point(track, i + ahead)
+  return Math.atan2(az - z, ax - x)
 }
 
-const at = (track: TrackData, i: number) => track.centre[(i + track.centre.length) % track.centre.length]
-
-/** A stopped kart on the nearest piece of track, facing the way of the race. */
-export function putBack(track: TrackData, k: KartState, tuning: KartTuning): KartState {
-  const i = nearestPoint(track, k.x, k.z), [x, z] = at(track, i), [ax, az] = at(track, i + 2)
-  return createKart(x, z, Math.atan2(az - z, ax - x), tuning)
+/**
+ * The piece of track a kart is on. It looks near the last known piece first, because the track passes close to itself
+ * and the nearest point of all could belong to another part of the lap.
+ */
+export function locate(track: TrackData, x: number, z: number, last: number): { index: number; distance: number } {
+  const n = track.centre.length
+  let index = last, distance = away(track, last, x, z)
+  for (let i = last - 6; i <= last + 6; i++) {
+    const d = away(track, i, x, z)
+    if (d < distance) [index, distance] = [((i % n) + n) % n, d]
+  }
+  if (distance > track.offTrackDistance)
+    for (let i = 0; i < n; i++) {
+      const d = away(track, i, x, z)
+      if (d < distance) [index, distance] = [i, d]
+    }
+  return { index, distance }
 }
 
-/** Drives along the middle of the track (BP_Kart.Think without the rivals). Used by the tests, and later by rivals. */
-export function autopilot(track: TrackData, k: KartState): KartInput {
-  const [x, z] = at(track, nearestPoint(track, k.x, k.z) + 3 + Math.trunc(Math.max(0, k.speed) / 4.2))
-  const angle = wrapAngle(Math.atan2(z - k.z, x - k.x) - k.heading) / DEG
-  return { gas: Math.abs(angle) < 26 || k.speed < 13 ? 1 : 0.25, steer: clamp(angle / 22, -1, 1), drift: false }
-}
+/** The middle-line point a checkpoint stands on. Checkpoint 0 is the finish line. */
+export const gatePoint = (track: TrackData, gate: number) => (9 + Math.round((gate * track.centre.length) / track.gates.length)) % track.centre.length
 
-/** Is the kart pointing against the way of the race? */
-export function wrongWay(track: TrackData, k: KartState): boolean {
-  const i = nearestPoint(track, k.x, k.z), [x, z] = at(track, i), [ax, az] = at(track, i + 2), f = forward(k.heading)
-  const length = Math.hypot(ax - x, az - z)
-  if (Math.hypot(k.x - x, k.z - z) > track.offTrackDistance || Math.abs(k.speed) < 3) return false
-  return (((ax - x) * f.x + (az - z) * f.z) / length) * Math.sign(k.speed) < -0.35
+export const startPlace = (track: TrackData): Place => ({ x: track.start.position[0], z: track.start.position[2], heading: -track.start.yawDegrees * DEG })
+
+/** Two staggered columns behind the start line; the last slot is at the back. */
+export function gridPlace(track: TrackData, slot: number): Place {
+  const [bx, bz] = point(track, 8), [ax, az] = point(track, 10), [x, z] = point(track, 9), length = Math.hypot(ax - bx, az - bz)
+  const dx = (ax - bx) / length, dz = (az - bz) / length, [back, side] = track.grid.slots[slot]
+  return { x: x - dx * back - dz * side, z: z - dz * back + dx * side, heading: Math.atan2(dz, dx) }
 }
