@@ -1,0 +1,13 @@
+(fn `LoadSave`
+  ; Tests have a save file of their own, so that they never touch the player's: playing in the editor, or the start option -testsave
+  (bind _level (`GameplayStatics.GetCurrentLevelName` false))
+  (set `self.SaveName` (`KismetMathLibrary.SelectString` "CatCartTest" "CatCart"
+    (or (`KismetStringLibrary.Contains` _level "UEDPIE") (`KismetSystemLibrary.ParseParam` (`KismetSystemLibrary.GetCommandLine`) "testsave"))))
+  (if (`GameplayStatics.DoesSaveGameExist` (`self.SaveName`) 0)
+    (bind _old (`GameplayStatics.LoadGameFromSlot` (`self.SaveName`) 0))
+    (cast `/Game/Kart/Blueprints/BP_Save` _old
+      (:`then` (set `self.Save` _asbp_save))
+      (:`CastFailed` _)))
+  (if (not (`KismetSystemLibrary.IsValid` (`self.Save`)))
+    (bind _new (`GameplayStatics.CreateSaveGameObject` "/Game/Kart/Blueprints/BP_Save.BP_Save_C"))
+    (set `self.Save` _new)))

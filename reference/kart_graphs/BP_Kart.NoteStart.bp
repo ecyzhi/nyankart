@@ -1,0 +1,5 @@
+(fn `NoteStart`
+  ; The start menu may reset the kart before its own BeginPlay has run
+  (if (not (`self.HasStart`))
+    (set `self.StartPlace` (`self.GetTransform`))
+    (set `self.HasStart` true)))

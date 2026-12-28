@@ -1,0 +1,8 @@
+(fn `PutBack`
+  ; In a race back to the last checkpoint, otherwise to the nearest piece of track
+  (bind _here (`KismetArrayLibrary.Array_Get` (`self.Track`) (`self.TrackIndex`)))
+  (bind _ahead (`KismetArrayLibrary.Array_Get` (`self.Track`) (mod (+ (`self.TrackIndex`) 2) 300)))
+  (bind _place (`KismetMathLibrary.MakeTransform` (`KismetMathLibrary.MakeVector` (.x _here) (.y _here) 76.0)
+    (`KismetMathLibrary.MakeRotator` 0.0 0.0 (.yaw (`KismetMathLibrary.Conv_VectorToRotator` (- _ahead _here)))) (1 1 1)))
+  (`self.K2_SetActorTransform` :`NewTransform` (`KismetMathLibrary.SelectTransform` (`self.Respawn`) _place (`self.Racing`)) :`bTeleport` true)
+  (`self.Halt`))

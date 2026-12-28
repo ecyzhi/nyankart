@@ -1,0 +1,8 @@
+(fn `CloseSettings`
+  (set `self.SettingsOpen` false)
+  (`Widget.SetVisibility` (`self.SettingsScreen`) "Collapsed")
+  (`GameplayStatics.SaveGameToSlot` (`self.Save`) (`self.SaveName`) 0)
+  (if (== (`self.Screen`) 0)
+    (`Widget.SetUserFocus` (`/Game/UI/WBP_Menu.SettingsButton` (`self.MenuScreen`)) self)
+    (else
+      (`Widget.SetUserFocus` (`/Game/UI/WBP_Pause.SettingsButton` (`self.PauseScreen`)) self))))

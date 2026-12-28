@@ -1,0 +1,17 @@
+(fn `SetGrid`
+  (params (WithRivals :type "Boolean"))
+  (bind _me (cast `/Game/Kart/Blueprints/BP_Kart` (`Controller.K2_GetPawn`)))
+  (set `/Game/Kart/Blueprints/BP_Kart.Auto` _me (`self.SelfDrive`))
+  (set `/Game/Kart/Blueprints/BP_Kart.IsBot` _me (`self.SelfDrive`))
+  (`/Game/Kart/Blueprints/BP_Kart.NoteStart` _me)
+  (if WithRivals
+    (`/Game/Kart/Blueprints/BP_Kart.ResetRace` _me (`self.GridPlace` 3))
+    (else
+      (`/Game/Kart/Blueprints/BP_Kart.ResetRace` _me (`/Game/Kart/Blueprints/BP_Kart.StartPlace` _me))))
+  (for (_k _i) (`self.Karts`)
+    (if (> _i 0)
+      (`/Game/Kart/Blueprints/BP_Kart.SetActive` _k WithRivals)
+      (if WithRivals
+        (`/Game/Kart/Blueprints/BP_Kart.ResetRace` _k (`self.GridPlace` (- _i 1)))
+        (set `/Game/Kart/Blueprints/BP_Kart.Auto` _k true)
+        (set `/Game/Kart/Blueprints/BP_Kart.IsBot` _k true)))))

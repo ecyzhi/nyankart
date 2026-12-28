@@ -1,0 +1,11 @@
+(fn `OnPaint`
+  (params (Context :type "PaintContext Structure (by ref)"))
+  (locals (Points :type "Array of Vector2D Structure"))
+  ; Frame times as a line: the two thin lines are 60 and 120 frames a second
+  (`WidgetBlueprintLibrary.DrawLine` Context (54.0 312.3) (524.0 312.3) (struct :`R` 1.0 :`G` 0.9 :`B` 0.75 :`A` 0.25) true 1.0)
+  (`WidgetBlueprintLibrary.DrawLine` Context (54.0 330.7) (524.0 330.7) (struct :`R` 1.0 :`G` 0.9 :`B` 0.75 :`A` 0.25) true 1.0)
+  (`KismetArrayLibrary.Array_Clear` (`local.Points`))
+  (for (_ms _i) (`self.Frames`)
+    (`KismetArrayLibrary.Array_Add` (`local.Points`) (`KismetMathLibrary.MakeVector2D` (+ 54.0 (* (`KismetMathLibrary.Conv_IntToDouble` _i) 2.95))
+      (- 349.0 (* (`KismetMathLibrary.FMin` _ms 32.0) 2.2)))))
+  (`WidgetBlueprintLibrary.DrawLines` Context (`local.Points`) (struct :`R` 1.0 :`G` 0.56 :`B` 0.01 :`A` 1.0) true 1.6))

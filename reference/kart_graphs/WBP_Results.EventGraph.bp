@@ -1,0 +1,18 @@
+(event `self.AgainButton.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.StartGame` _p 0))
+(event `self.MenuButton.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.ShowScreen` _p 0))
+(event `self.Tick`
+  (params (MyGeometry) (InDeltaTime))
+  (bind _pl (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (bind _with (> (`/Game/Kart/Blueprints/BP_Save.Rivals` (`/Game/Kart/Blueprints/BP_Player.Save` _pl)) 0))
+  (`Widget.SetVisibility` (`self.Standings`) (select `bool` _with :`true` "HitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum"))
+  (if _with
+    (for _k (`/Game/Kart/Blueprints/BP_Player.Karts` _pl)
+      (bind _n (`KismetMathLibrary.Clamp` (- (`/Game/Kart/Blueprints/BP_Kart.Place` _k) 1) 0 3))
+      (`TextBlock.SetText` (`KismetArrayLibrary.Array_Get` (`|MakeArray` (`self.Name1`) (`self.Name2`) (`self.Name3`) (`self.Name4`)) _n) (`KismetTextLibrary.Conv_StringToText` (`/Game/Kart/Blueprints/BP_Kart.CatName` _k)))
+      (`Border.SetBrushColor` (`KismetArrayLibrary.Array_Get` (`|MakeArray` (`self.Dot1`) (`self.Dot2`) (`self.Dot3`) (`self.Dot4`)) _n) (`/Game/Kart/Blueprints/BP_Kart.MapColor` _k))
+      (`TextBlock.SetText` (`KismetArrayLibrary.Array_Get` (`|MakeArray` (`self.When1`) (`self.When2`) (`self.When3`) (`self.When4`)) _n) (`KismetTextLibrary.Conv_StringToText`
+        (`KismetMathLibrary.SelectString` (`KismetStringLibrary.TimeSecondsToString` (`/Game/Kart/Blueprints/BP_Kart.FinishTime` _k)) "still racing" (`/Game/Kart/Blueprints/BP_Kart.Finished` _k)))))))

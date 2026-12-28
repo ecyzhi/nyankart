@@ -1,0 +1,8 @@
+(fn `Halt`
+  (set `self.Speed` 0.0)
+  (set `self.Slide` 0.0)
+  (set `self.FallSpeed` 0.0)
+  (set `self.TurnRate` 0.0)
+  (set `self.BoostTime` 0.0)
+  (set `self.DriftSide` 0.0)
+  (set `self.DriftTime` 0.0))

@@ -1,0 +1,55 @@
+{
+ "about": "Metres, seconds, degrees. Converted from the Unreal values (cm) in unreal/kart_blueprint.py and kart_graphs/BP_Kart.*.bp. See reference/README.md.",
+ "topSpeed": 23.5,
+ "acceleration": 15,
+ "brakePower": 30,
+ "turnSpeed": 98,
+ "grip": 8,
+ "driftGrip": 4,
+ "gravity": 26,
+ "reverseSpeed": 8.5,
+ "reverseAcceleration": 12,
+ "coastDeceleration": 5.6,
+ "drift": {
+  "minSpeed": 7.5,
+  "minSteer": 0.25,
+  "turn": 0.64,
+  "steerShare": 0.38,
+  "chargeTime": 0.7,
+  "boostPerSecond": 0.65,
+  "maxBoostTime": 1.4
+ },
+ "boost": {
+  "speedFactor": 1.32,
+  "extraAcceleration": 26
+ },
+ "hull": {
+  "radius": 0.5,
+  "centreHeight": 0.74
+ },
+ "bumpDiscs": {
+  "offset": 0.52,
+  "touchDistance": 1.24,
+  "bounce": 0.68
+ },
+ "camera": {
+  "distance": 2.92,
+  "height": 0.66,
+  "pitch": -13,
+  "fov": 78,
+  "fovAtTopSpeed": 92,
+  "boostFov": 8,
+  "positionLag": 11,
+  "rotationLag": 6.5,
+  "maxLag": 0.9
+ },
+ "rivals": {
+  "paceByLevel": {
+   "easy": 0.86,
+   "normal": 0.92,
+   "hard": 0.985
+  },
+  "rubberBandPerMetre": 0.0011,
+  "rubberBandRange": [0.9, 1.08]
+ }
+}

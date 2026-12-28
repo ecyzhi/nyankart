@@ -1,0 +1,29 @@
+(fn `ReadControls`
+  ; Nobody moves in the menus or before "Go!"
+  (if (not (`self.CanDrive`))
+    (set `self.Gas` 0.0)
+    (set `self.SteerInput` 0.0)
+    (set `self.WantsDrift` false)
+    (return))
+  (if (`self.IsBot`)
+    ; Rivals and tests drive through the Bot values
+    (set `self.Gas` (`self.BotGas`))
+    (set `self.SteerInput` (`self.BotSteer`))
+    (set `self.WantsDrift` (`self.BotDrift`))
+    (return))
+  (bind _pc (cast `PlayerController` (`self.GetController`)))
+  (bind _go (or (`PlayerController.IsInputKeyDown` _pc "W") (`PlayerController.IsInputKeyDown` _pc "Up")))
+  (bind _stop (or (`PlayerController.IsInputKeyDown` _pc "S") (`PlayerController.IsInputKeyDown` _pc "Down")))
+  (bind _right (or (`PlayerController.IsInputKeyDown` _pc "D") (`PlayerController.IsInputKeyDown` _pc "Right")))
+  (bind _left (or (`PlayerController.IsInputKeyDown` _pc "A") (`PlayerController.IsInputKeyDown` _pc "Left")))
+  (set `self.Gas` (`KismetMathLibrary.FClamp`
+    (- (+ (`KismetMathLibrary.Conv_BoolToDouble` _go) (`PlayerController.GetInputAnalogKeyState` _pc "Gamepad_RightTriggerAxis"))
+       (+ (`KismetMathLibrary.Conv_BoolToDouble` _stop) (`PlayerController.GetInputAnalogKeyState` _pc "Gamepad_LeftTriggerAxis")))
+    -1.0 1.0))
+  (bind _stick (`PlayerController.GetInputAnalogKeyState` _pc "Gamepad_LeftX"))
+  (set `self.SteerInput` (`KismetMathLibrary.FClamp`
+    (+ (- (`KismetMathLibrary.Conv_BoolToDouble` _right) (`KismetMathLibrary.Conv_BoolToDouble` _left))
+       (`KismetMathLibrary.SelectFloat` _stick 0.0 (> (`KismetMathLibrary.Abs` _stick) 0.12)))
+    -1.0 1.0))
+  (set `self.WantsDrift` (or (`PlayerController.IsInputKeyDown` _pc "SpaceBar")
+    (`PlayerController.IsInputKeyDown` _pc "Gamepad_RightShoulder") (`PlayerController.IsInputKeyDown` _pc "Gamepad_FaceButton_Bottom"))))

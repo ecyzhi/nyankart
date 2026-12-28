@@ -1,0 +1,11 @@
+(fn `StartGame`
+  (params (NewMode :type "Integer"))
+  ; 0 race, 1 free driving
+  (set `self.Mode` NewMode)
+  (set `self.DriveTime` 0.0)
+  (set `self.NoteTime` 0.0)
+  (set `self.Countdown` (select `int` NewMode :`0` 3.0 :`1` 0.0))
+  (`self.ShowScreen` 1)
+  (if (== NewMode 0)
+    (`GameplayStatics.PlaySound2D` "/Game/UI/race_beep.race_beep" (* 1.0 (`/Game/Kart/Blueprints/BP_Save.Master` (`self.Save`)) (`/Game/Kart/Blueprints/BP_Save.Sounds` (`self.Save`)))))
+  (`self.SetGrid` (and (== NewMode 0) (> (`/Game/Kart/Blueprints/BP_Save.Rivals` (`self.Save`)) 0))))

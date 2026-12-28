@@ -1,0 +1,4 @@
+(fn `Say`
+  (params (Words :type "String") (Seconds :type "Float (double-precision)"))
+  (set `self.Note` Words)
+  (set `self.NoteTime` Seconds))

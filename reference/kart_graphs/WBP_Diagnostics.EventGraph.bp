@@ -1,0 +1,10 @@
+(event `self.Tick`
+  (params (MyGeometry) (InDeltaTime))
+  ; The last 160 frames, in milliseconds
+  (`KismetArrayLibrary.Array_Add` (`self.Frames`) (* InDeltaTime 1000.0))
+  (if (> (`KismetArrayLibrary.Array_Length` (`self.Frames`)) 160)
+    (`KismetArrayLibrary.Array_Remove` (`self.Frames`) 0))
+  (set `self.Wait` (- (`self.Wait`) InDeltaTime))
+  (if (<= (`self.Wait`) 0.0)
+    (set `self.Wait` 0.25)
+    (`self.Refresh`)))

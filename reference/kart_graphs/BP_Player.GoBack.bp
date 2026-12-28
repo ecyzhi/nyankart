@@ -1,0 +1,10 @@
+(fn `GoBack`
+  ; Escape: out of the settings or the cat chooser, into the pause menu, or back to driving
+  (if (`self.SettingsOpen`)
+    (`self.CloseSettings`)
+    (elif (== (`self.Screen`) 1)
+      (`self.ShowScreen` 2)
+      (elif (== (`self.Screen`) 2)
+        (`self.ShowScreen` 1)
+        (elif (== (`self.Screen`) 4)
+          (`self.ShowScreen` 0))))))

@@ -1,0 +1,30 @@
+(event `self.ReceiveBeginPlay`
+  (`self.NoteStart`)
+  (set `self.FlamePaint` (`PrimitiveComponent.CreateDynamicMaterialInstance` :self (`self.FlameL`) :ElementIndex 0 :SourceMaterial "/Game/Kart/Materials/M_Flame.M_Flame"))
+  (`PrimitiveComponent.SetMaterial` (`self.FlameR`) 0 (`self.FlamePaint`)))
+(event `self.ReceiveTick`
+  (params (DeltaSeconds))
+  (bind _dt (`KismetMathLibrary.FClamp` DeltaSeconds 0.001 0.05))
+  (if (`self.Auto`)
+    (`self.Think` _dt))
+  (`self.ReadControls`)
+  (`self.Drive` _dt)
+  (`self.Move` _dt)
+  (`self.FollowGround` _dt)
+  (`self.Animate` _dt)
+  (`self.LookAround` _dt)
+  (`self.Race` _dt)
+  (if (< (.z (`self.K2_GetActorLocation`)) -500.0)
+    (`self.PutBack`)))
+(event `Key|R`
+  (:`Pressed` (if (`self.CanDrive`) (`self.PutBack`))))
+(event `Key|Gamepad_FaceButton_Top`
+  (:`Pressed` (if (`self.CanDrive`) (`self.PutBack`))))
+(event `Key|C`
+  (:`Pressed` (set `self.FrontView` (not (`self.FrontView`))) (set `self.CamIdle` 101.0)))
+(event `Key|Gamepad_RightThumbstick`
+  (:`Pressed` (set `self.FrontView` (not (`self.FrontView`))) (set `self.CamIdle` 101.0)))
+(event `Key|MouseScrollUp`
+  (:`Pressed` (set `self.Zoom` (`KismetMathLibrary.FClamp` (- (`self.Zoom`) 35.0) 150.0 560.0))))
+(event `Key|MouseScrollDown`
+  (:`Pressed` (set `self.Zoom` (`KismetMathLibrary.FClamp` (+ (`self.Zoom`) 35.0) 150.0 560.0))))

@@ -1,0 +1,25 @@
+(fn `ApplyLook`
+  ; Puts the settings of this cat on: call it again after changing any of them
+  (for _fur (`|MakeArray` (`self.BodyFur`) (`self.HeadFur`) (`self.CrownFur`) (`self.TailAFur`) (`self.TailBFur`) (`self.TailCFur`) (`self.BodyTips`) (`self.HeadTips`) (`self.TailATips`) (`self.TailBTips`) (`self.TailCTips`))
+    (`self.PaintCoat` (`PrimitiveComponent.CreateDynamicMaterialInstance` :self _fur :ElementIndex 0 :SourceMaterial "/Game/Cats/General/M_CoatFur.M_CoatFur")))
+  (for _skin (`|MakeArray` (`self.Body`) (`self.Head`) (`self.TailA`) (`self.TailB`) (`self.TailC`))
+    (`self.PaintCoat` (`PrimitiveComponent.CreateDynamicMaterialInstance` :self _skin :ElementIndex 0 :SourceMaterial "/Game/Cats/General/M_CoatSkin.M_CoatSkin")))
+  (for _coat (`|MakeArray` (`self.BodyCoat`) (`self.HeadCoat`) (`self.TailACoat`) (`self.TailBCoat`) (`self.TailCCoat`))
+    (`self.PaintCoat` (`PrimitiveComponent.CreateDynamicMaterialInstance` :self _coat :ElementIndex 0 :SourceMaterial "/Game/Cats/General/M_CoatLayers.M_CoatLayers")))
+  ; Two ways to draw the coat: all hairs one by one, or thin layers with a few real hairs over them
+  (for _strand (`|MakeArray` (`self.BodyFur`) (`self.HeadFur`) (`self.TailAFur`) (`self.TailBFur`) (`self.TailCFur`))
+    (`SceneComponent.SetVisibility` _strand (not (`self.Layered`)) false))
+  (for _tip (`|MakeArray` (`self.BodyTips`) (`self.HeadTips`) (`self.TailATips`) (`self.TailBTips`) (`self.TailCTips`))
+    (`SceneComponent.SetVisibility` _tip (`self.Layered`) false))
+  (for _layer (`|MakeArray` (`self.BodyCoat`) (`self.HeadCoat`) (`self.TailACoat`) (`self.TailBCoat`) (`self.TailCCoat`))
+    (`SceneComponent.SetVisibility` _layer (`self.Layered`) false))
+  (for (_eye _i) (`|MakeArray` (`self.EyeL`) (`self.EyeR`))
+    (bind _glass (`PrimitiveComponent.CreateDynamicMaterialInstance` :self _eye :ElementIndex 0 :SourceMaterial (`self.EyePaint`)))
+    (`MaterialInstanceDynamic.SetVectorParameterValue` _glass "Iris" (`self.EyeColour`))
+    (`MaterialInstanceDynamic.SetScalarParameterValue` _glass "Side" (`KismetMathLibrary.SelectFloat` -1.0 1.0 (== _i 0))))
+  ; Things to wear. Fur under a cap is put away, or it would poke through
+  (`StaticMeshComponent.SetStaticMesh` (`self.HeadWear`) (`self.HeadPiece`))
+  (`SceneComponent.SetVisibility` (`self.CrownFur`) (and (not (`self.CoversCrown`)) (not (`self.Layered`))) false)
+  (`StaticMeshComponent.SetStaticMesh` (`self.NeckWear`) (`self.NeckPiece`))
+  (if (`KismetSystemLibrary.IsValid` (`self.NeckPiece`))
+    (`MaterialInstanceDynamic.SetVectorParameterValue` (`PrimitiveComponent.CreateDynamicMaterialInstance` :self (`self.NeckWear`) :ElementIndex 0 :SourceMaterial "/Game/Cats/General/M_Cloth.M_Cloth") "Tint" (`self.ClothColour`))))

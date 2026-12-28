@@ -1,0 +1,15 @@
+(event `self.ResumeButton.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.ShowScreen` _p 1))
+(event `self.RestartButton.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.StartGame` _p (`/Game/Kart/Blueprints/BP_Player.Mode` _p)))
+(event `self.SettingsButton.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.OpenSettings` _p))
+(event `self.MenuButton.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.ShowScreen` _p 0))
+(event `self.QuitButton.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`KismetSystemLibrary.QuitGame` _p "Quit" false))

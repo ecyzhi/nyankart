@@ -1,0 +1,8 @@
+(fn `DressKarts`
+  ; The player's kart gets the chosen cat. Every rival keeps its own, and the one whose cat was taken gets the first cat instead
+  (bind _mine (`KismetMathLibrary.Clamp` (`/Game/Kart/Blueprints/BP_Save.Cat` (`self.Save`)) 0 (- (`KismetArrayLibrary.Array_Length` (`self.Cats`)) 1)))
+  (for (_k _i) (`self.Karts`)
+    (if (== _i 0)
+      (`/Game/Kart/Blueprints/BP_Kart.TakeCat` _k (`KismetArrayLibrary.Array_Get` (`self.Cats`) _mine))
+      (else
+        (`/Game/Kart/Blueprints/BP_Kart.TakeCat` _k (`KismetArrayLibrary.Array_Get` (`self.Cats`) (`KismetMathLibrary.SelectInt` 0 _i (== _i _mine))))))))

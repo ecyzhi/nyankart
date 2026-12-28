@@ -1,0 +1,5 @@
+(fn `OpenSettings`
+  (set `self.SettingsOpen` true)
+  (`/Game/UI/WBP_Settings.Load` (`self.SettingsScreen`))
+  (`Widget.SetVisibility` (`self.SettingsScreen`) "SelfHitTestInvisible")
+  (`Widget.SetUserFocus` (`/Game/UI/WBP_Settings.DoneButton` (`self.SettingsScreen`)) self))

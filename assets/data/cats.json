@@ -1,0 +1,103 @@
+{
+ "about": "Kart colours: paint goes on material K_Paint of the body, hub on K_Paint of the wheels, rim on K_Trim of the body. null keeps the yellow kart as it is in kart.glb.",
+ "cats": [
+  {
+   "id": "grey",
+   "name": "Grey",
+   "coat": "textures/cats/coat_grey.webp",
+   "eyes": "textures/cats/eye_grey.webp",
+   "portrait": "ui/face_grey.png",
+   "skill": 0.99,
+   "lane": 0,
+   "mapColor": "#FFC61A",
+   "kart": {
+    "paint": null,
+    "stripe": null,
+    "hub": null,
+    "rim": null
+   },
+   "fur": {
+    "pattern": "textures/cats/masks/pattern_softtabby.png",
+    "base": "#928A89",
+    "marking": "#7B7574",
+    "patch": "#7B7574",
+    "white": "#EDE7E1"
+   }
+  },
+  {
+   "id": "ginger",
+   "name": "Ginger",
+   "coat": "textures/cats/coat_ginger.webp",
+   "eyes": "textures/cats/eye_ginger.webp",
+   "portrait": "ui/face_ginger.png",
+   "skill": 1,
+   "lane": -1.9,
+   "mapColor": "#D8352A",
+   "kart": {
+    "paint": "#C4141C",
+    "stripe": null,
+    "hub": "#B9BDC6",
+    "rim": null
+   },
+   "fur": {
+    "pattern": "textures/cats/masks/pattern_tabby.png",
+    "base": "#EC9E50",
+    "marking": "#A5521B",
+    "patch": "#A5521B",
+    "white": "#F6E6D2"
+   }
+  },
+  {
+   "id": "ragdoll",
+   "name": "Ragdoll",
+   "coat": "textures/cats/coat_ragdoll.webp",
+   "eyes": "textures/cats/eye_ragdoll.webp",
+   "portrait": "ui/face_ragdoll.png",
+   "skill": 0.985,
+   "lane": 0.6,
+   "mapColor": "#7FD9BC",
+   "kart": {
+    "paint": "#96DCC4",
+    "stripe": {
+     "color": "#FFF1D8",
+     "halfWidth": 0.085
+    },
+    "hub": "#FFF1D8",
+    "rim": "#FFF1D8"
+   },
+   "fur": {
+    "pattern": "textures/cats/masks/pattern_points.png",
+    "base": "#F8EDDD",
+    "marking": "#4E3B32",
+    "patch": "#A98C78",
+    "white": "#FFFAF2"
+   }
+  },
+  {
+   "id": "calico",
+   "name": "Calico",
+   "coat": "textures/cats/coat_calico.webp",
+   "eyes": "textures/cats/eye_calico.webp",
+   "portrait": "ui/face_calico.png",
+   "skill": 0.97,
+   "lane": 2.1,
+   "mapColor": "#4AA3E8",
+   "kart": {
+    "paint": "#3F9FE6",
+    "stripe": {
+     "color": "#FFFFFF",
+     "halfWidth": 0.1
+    },
+    "hub": "#F4F6F8",
+    "rim": null
+   },
+   "fur": {
+    "pattern": "textures/cats/masks/pattern_calico.png",
+    "base": "#FBF4EB",
+    "marking": "#2C201B",
+    "patch": "#EC9C48",
+    "white": "#FBF4EB"
+   }
+  }
+ ]
+}

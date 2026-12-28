@@ -1,0 +1,8 @@
+(fn `ProbeGround`
+  (params (Forward :type "Float (double-precision)") (Right :type "Float (double-precision)"))
+  (returns (Height :type "Float (double-precision)") (Found :type "Boolean"))
+  (bind _from (+ (`self.K2_GetActorLocation`) (* (`self.GetActorForwardVector`) Forward) (* (`self.GetActorRightVector`) Right) (`KismetMathLibrary.MakeVector` 0.0 0.0 40.0)))
+  (bind (_hit _found) (`KismetSystemLibrary.LineTraceSingle` :`Start` _from :`End` (- _from (`KismetMathLibrary.MakeVector` 0.0 0.0 900.0))
+    :`TraceChannel` "TraceTypeQuery1" :`bTraceComplex` false :`DrawDebugType` "None" :`bIgnoreSelf` true))
+  (bind (_b _o _t _d _l _point) (`GameplayStatics.BreakHitResult` _hit))
+  (return (.z _point) _found))

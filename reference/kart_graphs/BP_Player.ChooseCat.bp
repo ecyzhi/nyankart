@@ -1,0 +1,9 @@
+(fn `ChooseCat`
+  (params (Which :type "Integer"))
+  (if (!= Which (`/Game/Kart/Blueprints/BP_Save.Cat` (`self.Save`)))
+    (set `/Game/Kart/Blueprints/BP_Save.Cat` (`self.Save`) Which)
+    (`GameplayStatics.SaveGameToSlot` (`self.Save`) (`self.SaveName`) 0)
+    (`self.DressKarts`)
+    ; The cats that just got in have to hide with their karts
+    (`self.SetGrid` false))
+  (`/Game/UI/WBP_Choose.Show` (`self.ChooseScreen`)))

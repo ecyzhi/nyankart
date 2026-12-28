@@ -1,0 +1,13 @@
+(fn `TakeCat`
+  (params (NewCat :type "/Game/Cats/Shared/BP_Cat Class Reference"))
+  ; Another driver gets in and brings the colours of its kart along
+  (if (not (`KismetMathLibrary.EqualEqual_ClassClass` (`ChildActorComponent.ChildActorClass` (`self.Cat`)) NewCat))
+    (`ChildActorComponent.SetChildActorClass` (`self.Cat`) NewCat))
+  (bind _cat (cast `/Game/Cats/Shared/BP_Cat` (`ChildActorComponent.ChildActor` (`self.Cat`))))
+  (`PrimitiveComponent.SetMaterialByName` (`self.Body`) "K_Paint" (`/Game/Cats/Shared/BP_Cat.KartPaint` _cat))
+  (`PrimitiveComponent.SetMaterialByName` (`self.Body`) "K_Trim" (`/Game/Cats/Shared/BP_Cat.KartRim` _cat))
+  (for _wheel (`|MakeArray` (`self.WheelFL`) (`self.WheelFR`) (`self.WheelRL`) (`self.WheelRR`))
+    (`PrimitiveComponent.SetMaterialByName` _wheel "K_Paint" (`/Game/Cats/Shared/BP_Cat.KartHub` _cat)))
+  (set `self.CatName` (`KismetMathLibrary.SelectString` (`KismetStringLibrary.Concat_StrStr` (`/Game/Cats/Shared/BP_Cat.CatName` _cat) " (you)") (`/Game/Cats/Shared/BP_Cat.CatName` _cat) (`self.IsMine`)))
+  (set `self.MapColor` (`/Game/Cats/Shared/BP_Cat.MapColour` _cat))
+  (set `self.Skill` (`/Game/Cats/Shared/BP_Cat.Skill` _cat)))

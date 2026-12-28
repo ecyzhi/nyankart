@@ -1,0 +1,6 @@
+(fn `Show`
+  ; A yellow ring round the cat that is yours
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (bind _mine (`/Game/Kart/Blueprints/BP_Save.Cat` (`/Game/Kart/Blueprints/BP_Player.Save` _p)))
+  (for (_ring _i) (`|MakeArray` (`self.Ring0`) (`self.Ring1`) (`self.Ring2`) (`self.Ring3`))
+    (`Border.SetBrushColor` _ring (`KismetMathLibrary.SelectColor` (`KismetMathLibrary.MakeColor` 1.0 0.565 0.01 1.0) (`KismetMathLibrary.MakeColor` 0.0 0.0 0.0 0.0) (== _i _mine)))))

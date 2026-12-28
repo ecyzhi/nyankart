@@ -1,0 +1,2 @@
+(fn `SetDiagnostics`
+  (`Widget.SetVisibility` (`self.DiagScreen`) (select `bool` (== (`/Game/Kart/Blueprints/BP_Save.Diagnostics` (`self.Save`)) 1) :`true` "HitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum")))

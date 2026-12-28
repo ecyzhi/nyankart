@@ -1,0 +1,9 @@
+(fn `Stand`
+  ; Puts one of the gates upright across the track at a checkpoint
+  (params (Part :type "StaticMeshComponent Object Reference") (Kart :type "/Game/Kart/Blueprints/BP_Kart Object Reference") (Number :type "Integer") (Size :type "Float (double-precision)"))
+  (bind _at (`KismetArrayLibrary.Array_Get` (`/Game/Kart/Blueprints/BP_Kart.Gates` Kart) Number))
+  (bind _g (mod (+ 9 (* Number 25)) 300))
+  (bind _along (`KismetMathLibrary.Normal` (- (`KismetArrayLibrary.Array_Get` (`/Game/Kart/Blueprints/BP_Kart.Track` Kart) (mod (+ _g 1) 300)) (`KismetArrayLibrary.Array_Get` (`/Game/Kart/Blueprints/BP_Kart.Track` Kart) _g))))
+  (`SceneComponent.K2_SetWorldLocationAndRotation` :self Part :NewLocation (`KismetMathLibrary.MakeVector` (.x _at) (.y _at) (* 235.0 Size))
+    :NewRotation (`KismetMathLibrary.MakeRotFromXY` (`KismetMathLibrary.MakeVector` (- 0.0 (.y _along)) (.x _along) 0.0) (0 0 -1)))
+  (`SceneComponent.SetWorldScale3D` :self Part :NewScale (`KismetMathLibrary.MakeVector` (* 12.4 Size) (* 4.7 Size) 1.0)))

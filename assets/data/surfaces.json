@@ -1,0 +1,233 @@
+{
+ "about": "How Unreal textured the room. Colour = tint * mix(1, detail / 0.214, detailStrength) with detail in linear light; UVs are multiplied by tiling. Keys match the material names in room.glb. The floor is special: see M_OakFloor in reference/unreal/world_materials.py.",
+ "surfaces": {
+  "R_Oak": {
+   "tint": [0.485, 0.181, 0.042],
+   "detail": "textures/surfaces/wood_detail.webp",
+   "normal": "textures/surfaces/wood_normal.webp",
+   "tiling": 0.2,
+   "bump": 0.5,
+   "roughness": 0.42,
+   "detailStrength": 0.9
+  },
+  "R_DarkOak": {
+   "tint": [0.147, 0.05, 0.014],
+   "detail": "textures/surfaces/wood_detail.webp",
+   "normal": "textures/surfaces/wood_normal.webp",
+   "tiling": 0.12,
+   "bump": 0.5,
+   "roughness": 0.34,
+   "detailStrength": 0.9
+  },
+  "R_White": {
+   "tint": [0.905, 0.863, 0.776],
+   "detail": "textures/surfaces/paint_detail.webp",
+   "normal": "textures/surfaces/paint_normal.webp",
+   "tiling": 0.1,
+   "bump": 0.4,
+   "roughness": 0.42,
+   "detailStrength": 0.35
+  },
+  "R_PaintRed": {
+   "tint": [0.651, 0.03, 0.024],
+   "detail": "textures/surfaces/paint_detail.webp",
+   "normal": "textures/surfaces/paint_normal.webp",
+   "tiling": 0.45,
+   "bump": 0.8,
+   "roughness": 0.3,
+   "detailStrength": 0.8
+  },
+  "R_PaintWhite": {
+   "tint": [0.896, 0.847, 0.745],
+   "detail": "textures/surfaces/paint_detail.webp",
+   "normal": "textures/surfaces/paint_normal.webp",
+   "tiling": 0.45,
+   "bump": 0.8,
+   "roughness": 0.3,
+   "detailStrength": 0.8
+  },
+  "R_Wall": {
+   "tint": [0.863, 0.745, 0.565],
+   "detail": "textures/surfaces/plaster_detail.webp",
+   "normal": "textures/surfaces/plaster_normal.webp",
+   "tiling": 0.05,
+   "bump": 0.6,
+   "roughness": 0.92,
+   "detailStrength": 0.5
+  },
+  "R_Ceiling": {
+   "tint": [0.93, 0.88, 0.791],
+   "detail": "textures/surfaces/plaster_detail.webp",
+   "normal": "textures/surfaces/plaster_normal.webp",
+   "tiling": 0.05,
+   "bump": 0.5,
+   "roughness": 0.95,
+   "detailStrength": 0.4
+  },
+  "R_Linen": {
+   "tint": [0.761, 0.61, 0.392],
+   "detail": "textures/surfaces/linen_detail.webp",
+   "normal": "textures/surfaces/linen_normal.webp",
+   "tiling": 0.22,
+   "bump": 0.8,
+   "roughness": 0.9,
+   "detailStrength": 0.8
+  },
+  "R_Carpet": {
+   "tint": [0.776, 0.644, 0.456],
+   "detail": "textures/surfaces/carpet_detail.webp",
+   "normal": "textures/surfaces/carpet_normal.webp",
+   "tiling": 0.3,
+   "bump": 1.5,
+   "roughness": 0.96,
+   "detailStrength": 0.9
+  },
+  "R_Sisal": {
+   "tint": [0.584, 0.366, 0.147],
+   "detail": "textures/surfaces/wool_detail.webp",
+   "normal": "textures/surfaces/wool_normal.webp",
+   "tiling": 0.9,
+   "bump": 1.6,
+   "roughness": 0.95,
+   "detailStrength": 1
+  },
+  "R_WoolCream": {
+   "tint": [0.863, 0.768, 0.604],
+   "detail": "textures/surfaces/wool_detail.webp",
+   "normal": "textures/surfaces/wool_normal.webp",
+   "tiling": 0.55,
+   "bump": 1.4,
+   "roughness": 0.95,
+   "detailStrength": 0.9
+  },
+  "R_WoolTerra": {
+   "tint": [0.597, 0.144, 0.068],
+   "detail": "textures/surfaces/wool_detail.webp",
+   "normal": "textures/surfaces/wool_normal.webp",
+   "tiling": 0.55,
+   "bump": 1.4,
+   "roughness": 0.95,
+   "detailStrength": 0.9
+  },
+  "R_WoolHoney": {
+   "tint": [0.723, 0.376, 0.06],
+   "detail": "textures/surfaces/wool_detail.webp",
+   "normal": "textures/surfaces/wool_normal.webp",
+   "tiling": 0.55,
+   "bump": 1.4,
+   "roughness": 0.95,
+   "detailStrength": 0.9
+  },
+  "R_WoolSage": {
+   "tint": [0.275, 0.376, 0.254],
+   "detail": "textures/surfaces/wool_detail.webp",
+   "normal": "textures/surfaces/wool_normal.webp",
+   "tiling": 0.55,
+   "bump": 1.4,
+   "roughness": 0.95,
+   "detailStrength": 0.9
+  },
+  "R_WoolRose": {
+   "tint": [0.708, 0.323, 0.262],
+   "detail": "textures/surfaces/wool_detail.webp",
+   "normal": "textures/surfaces/wool_normal.webp",
+   "tiling": 0.55,
+   "bump": 1.4,
+   "roughness": 0.95,
+   "detailStrength": 0.9
+  },
+  "R_Brass": {
+   "tint": [0.571, 0.323, 0.07],
+   "detail": "textures/surfaces/paint_detail.webp",
+   "normal": "textures/surfaces/paint_normal.webp",
+   "tiling": 0.2,
+   "bump": 0.2,
+   "roughness": 0.22,
+   "detailStrength": 0.3
+  },
+  "R_Shade": {
+   "tint": [1, 0.791, 0.479],
+   "detail": "textures/surfaces/linen_detail.webp",
+   "normal": "textures/surfaces/linen_normal.webp",
+   "tiling": 0.25,
+   "bump": 0.6,
+   "roughness": 0.9,
+   "detailStrength": 0.5
+  },
+  "R_Ink": {
+   "tint": [0.017, 0.017, 0.023],
+   "detail": "textures/surfaces/paint_detail.webp",
+   "normal": "textures/surfaces/paint_normal.webp",
+   "tiling": 0.45,
+   "bump": 0.8,
+   "roughness": 0.35,
+   "detailStrength": 0.6
+  },
+  "R_Glass": {
+   "tint": [0.521, 0.687, 0.807]
+  },
+  "R_BookA": {
+   "tint": [0.392, 0.058, 0.042],
+   "detail": "textures/surfaces/linen_detail.webp",
+   "normal": "textures/surfaces/linen_normal.webp",
+   "tiling": 0.45,
+   "bump": 0.6,
+   "roughness": 0.65,
+   "detailStrength": 0.6
+  },
+  "R_BookB": {
+   "tint": [0.05, 0.147, 0.171],
+   "detail": "textures/surfaces/linen_detail.webp",
+   "normal": "textures/surfaces/linen_normal.webp",
+   "tiling": 0.45,
+   "bump": 0.6,
+   "roughness": 0.65,
+   "detailStrength": 0.6
+  },
+  "R_BookC": {
+   "tint": [0.694, 0.371, 0.053],
+   "detail": "textures/surfaces/linen_detail.webp",
+   "normal": "textures/surfaces/linen_normal.webp",
+   "tiling": 0.45,
+   "bump": 0.6,
+   "roughness": 0.65,
+   "detailStrength": 0.6
+  },
+  "R_BookD": {
+   "tint": [0.107, 0.156, 0.068],
+   "detail": "textures/surfaces/linen_detail.webp",
+   "normal": "textures/surfaces/linen_normal.webp",
+   "tiling": 0.45,
+   "bump": 0.6,
+   "roughness": 0.65,
+   "detailStrength": 0.6
+  },
+  "R_BookE": {
+   "tint": [0.195, 0.091, 0.171],
+   "detail": "textures/surfaces/linen_detail.webp",
+   "normal": "textures/surfaces/linen_normal.webp",
+   "tiling": 0.45,
+   "bump": 0.6,
+   "roughness": 0.65,
+   "detailStrength": 0.6
+  },
+  "R_Paper": {
+   "tint": [0.888, 0.807, 0.644],
+   "detail": "textures/surfaces/wood_detail.webp",
+   "normal": "textures/surfaces/wood_normal.webp",
+   "tiling": 0.4,
+   "bump": 0.5,
+   "roughness": 0.9,
+   "detailStrength": 0.35
+  },
+  "R_Clay": {
+   "tint": [0.515, 0.147, 0.06],
+   "detail": "textures/surfaces/plaster_detail.webp",
+   "normal": "textures/surfaces/plaster_normal.webp",
+   "tiling": 0.2,
+   "bump": 0.8,
+   "roughness": 0.8,
+   "detailStrength": 0.6
+  }
+ }
+}

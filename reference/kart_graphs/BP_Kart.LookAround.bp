@@ -1,0 +1,41 @@
+(fn `LookAround`
+  (params (Delta :type "Float (double-precision)"))
+  ; Behind the start menu the camera floats in front of the cat, and goes closer while one is being chosen
+  (if (`self.Showcase`)
+    (`SceneComponent.K2_SetRelativeRotation` :`self` (`self.Boom`) :`NewRotation` (`KismetMathLibrary.MakeRotator` 0.0 -5.0
+      (+ 158.0 (* 16.0 (`KismetMathLibrary.Sin` (* 0.22 (`KismetSystemLibrary.GetGameTimeInSeconds`)))))))
+    (`SceneComponent.K2_SetRelativeLocation` :`self` (`self.Boom`) :`NewLocation` (`KismetMathLibrary.MakeVector` 0.0 0.0 14.0))
+    (set `SpringArmComponent.TargetArmLength` (`self.Boom`) (`KismetMathLibrary.FInterpTo` (`SpringArmComponent.TargetArmLength` (`self.Boom`)) (`KismetMathLibrary.SelectFloat` 262.0 330.0 (`self.Near`)) Delta 5.0))
+    (set `SpringArmComponent.SocketOffset` (`self.Boom`) (0 -78 0))
+    (return))
+  (set `SpringArmComponent.SocketOffset` (`self.Boom`) (0 0 0))
+  (bind _pc (cast `PlayerController` (`self.GetController`)))
+  ; Q and E, dragging with a mouse button, or the right stick swing the camera round the kart
+  (bind _keys (- (`KismetMathLibrary.Conv_BoolToDouble` (`PlayerController.IsInputKeyDown` _pc "E")) (`KismetMathLibrary.Conv_BoolToDouble` (`PlayerController.IsInputKeyDown` _pc "Q"))))
+  (bind (_mx _my) (`PlayerController.GetInputMouseDelta` _pc))
+  (bind _drag (or (`PlayerController.IsInputKeyDown` _pc "LeftMouseButton") (`PlayerController.IsInputKeyDown` _pc "RightMouseButton")))
+  (bind _rx (`PlayerController.GetInputAnalogKeyState` _pc "Gamepad_RightX"))
+  (bind _ry (`PlayerController.GetInputAnalogKeyState` _pc "Gamepad_RightY"))
+  (bind _yaw (* (`self.CamSpeed`) (+ (* _keys 150.0 Delta) (* (`KismetMathLibrary.SelectFloat` _mx 0.0 _drag) 2.4) (* (`KismetMathLibrary.SelectFloat` _rx 0.0 (> (`KismetMathLibrary.Abs` _rx) 0.15)) 170.0 Delta))))
+  (bind _pitch (* (`self.CamSpeed`) (+ (* (`KismetMathLibrary.SelectFloat` _my 0.0 _drag) 1.6) (* (`KismetMathLibrary.SelectFloat` _ry 0.0 (> (`KismetMathLibrary.Abs` _ry) 0.15)) 90.0 Delta))))
+  (bind _touched (> (+ (`KismetMathLibrary.Abs` _yaw) (`KismetMathLibrary.Abs` _pitch)) 0.0001))
+  (if _touched
+    (set `self.CamIdle` 0.0)
+    (set `self.FrontView` false)
+    (set `self.CamYaw` (`KismetMathLibrary.NormalizeAxis` (+ (`self.CamYaw`) _yaw)))
+    (set `self.CamPitch` (`KismetMathLibrary.FClamp` (+ (`self.CamPitch`) _pitch) -42.0 20.0))
+    (else
+      (set `self.CamIdle` (+ (`self.CamIdle`) Delta))
+      (if (`self.FrontView`)
+        (set `self.CamYaw` (`KismetMathLibrary.FInterpTo` (`KismetMathLibrary.SelectFloat` (+ (`self.CamYaw`) 360.0) (`self.CamYaw`) (< (`self.CamYaw`) 0.0)) 180.0 Delta 6.0))
+        (set `self.CamPitch` (`KismetMathLibrary.FInterpTo` (`self.CamPitch`) 6.0 Delta 6.0))
+        ; Parked, the camera stays where it was left. Driving, it drifts back behind the kart
+        (elif (or (> (`self.CamIdle`) 100.0) (and (> (`self.CamIdle`) 1.4) (> (`KismetMathLibrary.Abs` (`self.Speed`)) 250.0)))
+          (set `self.CamYaw` (`KismetMathLibrary.FInterpTo` (`KismetMathLibrary.NormalizeAxis` (`self.CamYaw`)) 0.0 Delta 3.2))
+          (set `self.CamPitch` (`KismetMathLibrary.FInterpTo` (`self.CamPitch`) 0.0 Delta 3.2))))))
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`self.Boom`) :`NewRotation` (`KismetMathLibrary.MakeRotator` 0.0 (+ -13.0 (`self.CamPitch`)) (`self.CamYaw`)))
+  ; Seen from the side or front the cat is the subject: look lower and come closer
+  (bind _round (`KismetMathLibrary.FMin` 1.0 (/ (`KismetMathLibrary.Abs` (`KismetMathLibrary.NormalizeAxis` (`self.CamYaw`))) 80.0)))
+  (`SceneComponent.K2_SetRelativeLocation` :`self` (`self.Boom`) :`NewLocation` (`KismetMathLibrary.MakeVector` 0.0 0.0 (`KismetMathLibrary.Lerp` 66.0 12.0 _round)))
+  (set `SpringArmComponent.TargetArmLength` (`self.Boom`) (`KismetMathLibrary.FInterpTo` (`SpringArmComponent.TargetArmLength` (`self.Boom`))
+    (* (`self.Zoom`) (`KismetMathLibrary.Lerp` 1.0 0.82 _round)) Delta 7.0)))

@@ -1,0 +1,10 @@
+(fn `Rank`
+  (locals (Ahead :type "Integer"))
+  ; Finished karts count by their time, the others by how far round they are
+  (for _a (`self.Karts`)
+    (set `local.Ahead` 1)
+    (bind _mine (`KismetMathLibrary.SelectFloat` (- 1000000.0 (`/Game/Kart/Blueprints/BP_Kart.FinishTime` _a)) (`/Game/Kart/Blueprints/BP_Kart.Progress` _a) (`/Game/Kart/Blueprints/BP_Kart.Finished` _a)))
+    (for _b (`self.Karts`)
+      (if (and (!= _a _b) (> (`KismetMathLibrary.SelectFloat` (- 1000000.0 (`/Game/Kart/Blueprints/BP_Kart.FinishTime` _b)) (`/Game/Kart/Blueprints/BP_Kart.Progress` _b) (`/Game/Kart/Blueprints/BP_Kart.Finished` _b)) _mine))
+        (set `local.Ahead` (+ (`local.Ahead`) 1))))
+    (set `/Game/Kart/Blueprints/BP_Kart.Place` _a (`local.Ahead`))))

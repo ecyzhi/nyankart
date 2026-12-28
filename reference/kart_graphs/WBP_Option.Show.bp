@@ -1,0 +1,3 @@
+(fn `Show`
+  (if (`KismetArrayLibrary.Array_IsValidIndex` (`self.Choices`) (`self.Index`))
+    (`TextBlock.SetText` (`self.ValueText`) (`KismetTextLibrary.Conv_StringToText` (`KismetArrayLibrary.Array_Get` (`self.Choices`) (`self.Index`))))))

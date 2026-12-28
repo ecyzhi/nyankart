@@ -1,0 +1,8 @@
+(event `self.PreConstruct`
+  (params (IsDesignTime))
+  (`TextBlock.SetText` (`self.TitleText`) (`self.Title`))
+  (`self.Show`))
+(event `self.LessButton.OnClicked`
+  (`self.Step` -1))
+(event `self.MoreButton.OnClicked`
+  (`self.Step` 1))

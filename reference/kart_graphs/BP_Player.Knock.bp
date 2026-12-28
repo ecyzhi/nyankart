@@ -1,0 +1,12 @@
+(fn `Knock`
+  (params (A :type "/Game/Kart/Blueprints/BP_Kart Object Reference") (B :type "/Game/Kart/Blueprints/BP_Kart Object Reference") (Way :type "Vector Structure") (Deep :type "Float (double-precision)"))
+  (locals (Hit :type "Float (double-precision)"))
+  (bind _va (+ (* (`Actor.GetActorForwardVector` A) (`/Game/Kart/Blueprints/BP_Kart.Speed` A)) (* (`Actor.GetActorRightVector` A) (`/Game/Kart/Blueprints/BP_Kart.Slide` A))))
+  (bind _vb (+ (* (`Actor.GetActorForwardVector` B) (`/Game/Kart/Blueprints/BP_Kart.Speed` B)) (* (`Actor.GetActorRightVector` B) (`/Game/Kart/Blueprints/BP_Kart.Slide` B))))
+  ; Closing speed along the line between them, shared out with a little bounce
+  (set `local.Hit` (`KismetMathLibrary.FMax` 0.0 (* 0.68 (`KismetMathLibrary.Dot_VectorVector` (- _va _vb) Way))))
+  (`/Game/Kart/Blueprints/BP_Kart.Push` A (* Way (* Deep -0.5)) (* Way (* (`local.Hit`) -1.0)))
+  (`/Game/Kart/Blueprints/BP_Kart.Push` B (* Way (* Deep 0.5)) (* Way (`local.Hit`)))
+  (if (and (> (`local.Hit`) 90.0) (<= (`self.BumpWait`) 0.0) (or (`/Game/Kart/Blueprints/BP_Kart.IsMine` A) (`/Game/Kart/Blueprints/BP_Kart.IsMine` B)))
+    (set `self.BumpWait` 0.25)
+    (`GameplayStatics.PlaySound2D` "/Game/UI/race_bump.race_bump" (* (`KismetMathLibrary.FMin` 1.0 (/ (`local.Hit`) 500.0)) (`/Game/Kart/Blueprints/BP_Save.Master` (`self.Save`)) (`/Game/Kart/Blueprints/BP_Save.Sounds` (`self.Save`))))))

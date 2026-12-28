@@ -1,0 +1,15 @@
+(event `self.Card0.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.ChooseCat` _p 0))
+(event `self.Card1.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.ChooseCat` _p 1))
+(event `self.Card2.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.ChooseCat` _p 2))
+(event `self.Card3.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.ChooseCat` _p 3))
+(event `self.DoneButton.OnClicked`
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (`/Game/Kart/Blueprints/BP_Player.ShowScreen` _p 0))

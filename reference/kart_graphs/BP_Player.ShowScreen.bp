@@ -1,0 +1,32 @@
+(fn `ShowScreen`
+  (params (Which :type "Integer"))
+  ; 0 start menu, 1 driving, 2 paused, 3 results, 4 choosing a cat
+  (set `self.Screen` Which)
+  (`Widget.SetVisibility` (`self.MenuScreen`) (select `bool` (== Which 0) :`true` "SelfHitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum"))
+  (`Widget.SetVisibility` (`self.PauseScreen`) (select `bool` (== Which 2) :`true` "SelfHitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum"))
+  (`Widget.SetVisibility` (`self.ResultScreen`) (select `bool` (== Which 3) :`true` "SelfHitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum"))
+  (`Widget.SetVisibility` (`self.ChooseScreen`) (select `bool` (== Which 4) :`true` "SelfHitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum"))
+  (`Widget.SetVisibility` (`self.HudScreen`) (select `bool` (== Which 1) :`true` "HitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum"))
+  (`GameplayStatics.SetGamePaused` (== Which 2))
+  (set `self.bShowMouseCursor` (!= Which 1))
+  (if (== Which 1)
+    (`WidgetBlueprintLibrary.SetInputMode_GameOnly` self true)
+    (else
+      (`WidgetBlueprintLibrary.SetInputMode_GameAndUIEx` self null "DoNotLock" false true)))
+  ; The first button gets the focus, so arrow keys and a gamepad work straight away
+  (if (== Which 0)
+    (`Widget.SetUserFocus` (`/Game/UI/WBP_Menu.RaceButton` (`self.MenuScreen`)) self)
+    (bind _best (`/Game/Kart/Blueprints/BP_Save.BestLap` (`self.Save`)))
+    (`TextBlock.SetText` (`/Game/UI/WBP_Menu.BestText` (`self.MenuScreen`)) (`KismetTextLibrary.Conv_StringToText` (`KismetMathLibrary.SelectString`
+      (`KismetStringLibrary.Concat_StrStr` (`KismetStringLibrary.Concat_StrStr` "Best lap  " (`KismetStringLibrary.TimeSecondsToString` _best))
+        (`KismetStringLibrary.Concat_StrStr` "      Best race  " (`KismetMathLibrary.SelectString` (`KismetStringLibrary.TimeSecondsToString` (`/Game/Kart/Blueprints/BP_Save.BestRace` (`self.Save`))) "-" (> (`/Game/Kart/Blueprints/BP_Save.BestRace` (`self.Save`)) 0.0))))
+      "No best lap yet" (> _best 0.0))))
+    (set `self.Countdown` 0.0)
+    (`self.SetGrid` false)
+    (elif (== Which 2)
+      (`Widget.SetUserFocus` (`/Game/UI/WBP_Pause.ResumeButton` (`self.PauseScreen`)) self)
+    (elif (== Which 3)
+      (`Widget.SetUserFocus` (`/Game/UI/WBP_Results.AgainButton` (`self.ResultScreen`)) self)
+    (elif (== Which 4)
+      (`/Game/UI/WBP_Choose.Show` (`self.ChooseScreen`))
+      (`Widget.SetUserFocus` (`/Game/UI/WBP_Choose.DoneButton` (`self.ChooseScreen`)) self))))))

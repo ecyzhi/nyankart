@@ -1,0 +1,42 @@
+(fn `Drive`
+  (params (Delta :type "Float (double-precision)"))
+  ; Drift: hold while turning at speed. Letting go after a while pays out a boost
+  (if (and (`self.WantsDrift`) (`self.Grounded`) (> (`self.Speed`) 750.0))
+    (if (and (== (`self.DriftSide`) 0.0) (> (`KismetMathLibrary.Abs` (`self.SteerInput`)) 0.25))
+      (set `self.DriftSide` (`KismetMathLibrary.SignOfFloat` (`self.SteerInput`)))
+      (set `self.Bounce` 0.6))
+    (if (!= (`self.DriftSide`) 0.0)
+      (set `self.DriftTime` (+ (`self.DriftTime`) Delta)))
+    (else
+      (if (> (`self.DriftTime`) 0.7)
+        (set `self.BoostTime` (`KismetMathLibrary.FMin` 1.4 (* (`self.DriftTime`) 0.65))))
+      (set `self.DriftSide` 0.0)
+      (set `self.DriftTime` 0.0)))
+  (set `self.BoostTime` (`KismetMathLibrary.FMax` 0.0 (- (`self.BoostTime`) Delta)))
+  ; Forward speed
+  (bind _boosting (> (`self.BoostTime`) 0.0))
+  (bind _top (* (`self.TopSpeed`) (`self.Pace`) (`KismetMathLibrary.SelectFloat` 1.32 1.0 _boosting)))
+  (bind _pull (`KismetMathLibrary.SelectFloat` 1.0 (`self.Gas`) _boosting))
+  (bind _ratio (`KismetMathLibrary.FClamp` (/ (`KismetMathLibrary.Abs` (`self.Speed`)) _top) 0.0 1.0))
+  (bind _onGas (> _pull 0.05))
+  (bind _onBrake (< _pull -0.05))
+  (bind _rolling (> (`self.Speed`) 40.0))
+  (bind _target (`KismetMathLibrary.SelectFloat` (* _top _pull)
+    (`KismetMathLibrary.SelectFloat` (`KismetMathLibrary.SelectFloat` 0.0 (* 850.0 _pull) _rolling) 0.0 _onBrake) _onGas))
+  (bind _rate (`KismetMathLibrary.SelectFloat`
+    (+ (`KismetMathLibrary.Lerp` (* (`self.Acceleration`) 1.25) (* (`self.Acceleration`) 0.38) _ratio) (`KismetMathLibrary.SelectFloat` 2600.0 0.0 _boosting))
+    (`KismetMathLibrary.SelectFloat` (`KismetMathLibrary.SelectFloat` (`self.BrakePower`) 1200.0 _rolling) 560.0 _onBrake) _onGas))
+  (set `self.Speed` (`KismetMathLibrary.FInterpTo_Constant` (`self.Speed`) _target Delta _rate))
+  ; Steering: sharp when slow, calmer when fast, wide open in a drift
+  (set `self.Steer` (`KismetMathLibrary.FInterpTo` (`self.Steer`) (`self.SteerInput`) Delta 7.5))
+  (bind _bite (* (`KismetMathLibrary.FClamp` (/ (`self.Speed`) 450.0) -1.0 1.0) (`KismetMathLibrary.Lerp` 1.0 0.66 _ratio)))
+  (bind _normal (* (`self.Steer`) (`self.TurnSpeed`) _bite))
+  (bind _drifting (!= (`self.DriftSide`) 0.0))
+  (bind _wide (* (+ (* (`self.DriftSide`) 0.64) (* (`self.Steer`) 0.38)) (`self.TurnSpeed`)))
+  (bind _turn (* (`KismetMathLibrary.SelectFloat` _wide _normal _drifting) (`KismetMathLibrary.SelectFloat` 1.0 0.35 (`self.Grounded`))))
+  (set `self.TurnRate` (`KismetMathLibrary.FInterpTo` (`self.TurnRate`) _turn Delta 9.0))
+  (`self.K2_AddActorWorldRotation` :`DeltaRotation` (`KismetMathLibrary.MakeRotator` 0.0 0.0 (* (`self.TurnRate`) Delta)))
+  ; The kart keeps going the old way for a moment: that is the slide, and grip takes it away
+  (bind _grip (`KismetMathLibrary.SelectFloat` (`self.DriftGrip`) (`self.Grip`) _drifting))
+  (set `self.Slide` (`KismetMathLibrary.FInterpTo`
+    (- (`self.Slide`) (* (`KismetMathLibrary.DegreesToRadians` (* (`self.TurnRate`) Delta)) (`self.Speed`))) 0.0 Delta _grip)))

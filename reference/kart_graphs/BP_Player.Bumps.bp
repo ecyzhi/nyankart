@@ -1,0 +1,15 @@
+(fn `Bumps`
+  ; Karts are treated as two discs each, front and rear. Where discs overlap both are moved apart and knocked
+  (for (_a _i) (`self.Karts`)
+    (for (_b _n) (`self.Karts`)
+      (if (> _n _i)
+        (if (< (`KismetMathLibrary.VSizeXY` (- (`Actor.K2_GetActorLocation` _b) (`Actor.K2_GetActorLocation` _a))) 290.0)
+          (for _e (range 4)
+            (bind _pa (+ (`Actor.K2_GetActorLocation` _a) (* (`Actor.GetActorForwardVector` _a) (`KismetMathLibrary.SelectFloat` 52.0 -52.0 (< _e 2)))))
+            (bind _pb (+ (`Actor.K2_GetActorLocation` _b) (* (`Actor.GetActorForwardVector` _b) (`KismetMathLibrary.SelectFloat` 52.0 -52.0 (== (mod _e 2) 0)))))
+            (bind _d (- _pb _pa))
+            (bind _far (`KismetMathLibrary.VSizeXY` _d))
+            (if (and (< _far 124.0) (> _far 1.0) (< (`KismetMathLibrary.Abs` (.z _d)) 90.0))
+              (bind _nx (/ (.x _d) _far))
+              (bind _ny (/ (.y _d) _far))
+              (`self.Knock` _a _b (`KismetMathLibrary.MakeVector` _nx _ny 0.0) (- 124.0 _far)))))))))

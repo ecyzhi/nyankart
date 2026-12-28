@@ -1,0 +1,20 @@
+:root { --panel: rgb(43 24 18 / 0.86); --cream: #fff3e0; --yellow: #ffc61a; font-family: Roboto, "Segoe UI", system-ui, sans-serif; color: var(--cream); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1812; }
+#view { display: block; width: 100vw; height: 100vh; touch-action: none; }
+.bar { height: 6px; border-radius: 3px; background: rgb(255 255 255 / 0.22); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 100%; background: var(--yellow); transform-origin: left; transform: scaleX(0); }
+#loading { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; background: #2b1812; font-size: 18px; text-align: center; }
+#loading p { margin: 0; max-width: 34ch; }
+#loading .bar { width: 260px; justify-self: center; }
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#keys, #speed { position: absolute; bottom: 20px; background: var(--panel); border-radius: 10px; }
+#keys { left: 20px; padding: 8px 12px; font-size: 13px; line-height: 2; max-width: calc(100vw - 230px); }
+#keys b { background: var(--cream); color: #2b1812; border-radius: 5px; padding: 2px 6px; margin-left: 8px; }
+#keys b:first-child { margin-left: 0; }
+#speed { right: 20px; width: 170px; padding: 10px 14px; text-align: right; }
+#speed strong { font-size: 42px; line-height: 1; font-variant-numeric: tabular-nums; }
+#speed .bar { margin: 6px 0; }
+#speed small { opacity: 0.85; }
+#notice { position: fixed; top: 18%; left: 50%; translate: -50%; margin: 0; padding: 10px 22px; border-radius: 10px; background: var(--panel); color: var(--yellow); font-size: 24px; font-weight: 700; }
+[hidden] { display: none !important; }

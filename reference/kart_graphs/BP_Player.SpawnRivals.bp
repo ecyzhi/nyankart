@@ -1,0 +1,14 @@
+(fn `SpawnRivals`
+  ; The player's kart is first in the list, the rivals follow
+  (bind _me (cast `/Game/Kart/Blueprints/BP_Kart` (`Controller.K2_GetPawn`)))
+  (`KismetArrayLibrary.Array_Clear` (`self.Karts`))
+  (`KismetArrayLibrary.Array_Add` (`self.Karts`) _me)
+  (set `/Game/Kart/Blueprints/BP_Kart.IsMine` _me true)
+  (for (_class _i) (`self.RivalClasses`)
+    (bind _k (`|SpawnActorFromClass` _class (`self.GridPlace` _i) "AlwaysSpawn"))
+    (bind _rival (cast `/Game/Kart/Blueprints/BP_Kart` _k))
+    (`KismetArrayLibrary.Array_Add` (`self.Karts`) _rival))
+  (`|SpawnActorFromClass` "/Game/Kart/Blueprints/BP_Gate.BP_Gate_C" (`self.GridPlace` 0) "AlwaysSpawn")
+  (for _k2 (`self.Karts`)
+    (set `/Game/Kart/Blueprints/BP_Kart.Others` _k2 (`self.Karts`)))
+  (`self.DressKarts`))

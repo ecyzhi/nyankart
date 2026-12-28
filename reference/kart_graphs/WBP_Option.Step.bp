@@ -1,0 +1,6 @@
+(fn `Step`
+  (params (By :type "Integer"))
+  (bind _count (`KismetArrayLibrary.Array_Length` (`self.Choices`)))
+  (set `self.Index` (mod (+ (`self.Index`) By _count) _count))
+  (set `self.Changed` true)
+  (`self.Show`))

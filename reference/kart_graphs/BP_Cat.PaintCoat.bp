@@ -1,0 +1,11 @@
+(fn `PaintCoat`
+  (params (Paint :type "MaterialInstanceDynamic Object Reference"))
+  (`MaterialInstanceDynamic.SetTextureParameterValue` Paint "Pattern" (`self.Pattern`))
+  (`MaterialInstanceDynamic.SetTextureParameterValue` Paint "Parts" (`self.Parts`))
+  (`MaterialInstanceDynamic.SetTextureParameterValue` Paint "Bump" (`self.Bump`))
+  (`MaterialInstanceDynamic.SetVectorParameterValue` Paint "Base" (`self.BaseColour`))
+  (`MaterialInstanceDynamic.SetVectorParameterValue` Paint "Marking" (`self.MarkingColour`))
+  (`MaterialInstanceDynamic.SetVectorParameterValue` Paint "Patch" (`self.PatchColour`))
+  (`MaterialInstanceDynamic.SetVectorParameterValue` Paint "White" (`self.WhiteColour`))
+  (`MaterialInstanceDynamic.SetVectorParameterValue` Paint "Nose" (`self.NoseColour`))
+  (`MaterialInstanceDynamic.SetVectorParameterValue` Paint "Pads" (`self.PadColour`)))

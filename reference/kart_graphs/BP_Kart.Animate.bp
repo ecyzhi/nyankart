@@ -1,0 +1,66 @@
+(fn `Animate`
+  (params (Delta :type "Float (double-precision)"))
+  (bind _now (`KismetSystemLibrary.GetGameTimeInSeconds`))
+  (bind _ratio (`KismetMathLibrary.FClamp` (/ (`KismetMathLibrary.Abs` (`self.Speed`)) (`self.TopSpeed`)) 0.0 1.3))
+  (set `self.Bounce` (`KismetMathLibrary.FInterpTo` (`self.Bounce`) 0.0 Delta 7.0))
+  (set `self.Lean` (`KismetMathLibrary.FInterpTo` (`self.Lean`) (* (`KismetMathLibrary.FClamp` (/ (`self.TurnRate`) (`self.TurnSpeed`)) -1.2 1.2) (`KismetMathLibrary.FMin` 1.0 (* _ratio 1.6))) Delta 6.0))
+  (set `self.DriftAngle` (`KismetMathLibrary.FInterpTo` (`self.DriftAngle`) (* (`self.DriftSide`) 17.0) Delta 7.0))
+  ; Wheels
+  ; True speed would spin them 18 times a second, a smear on any screen: the visible spin levels off near 1.3
+  (bind _roll (/ (`self.Speed`) 20.5))
+  (bind _shown (/ _roll (+ 1.0 (/ (`KismetMathLibrary.Abs` _roll) 8.6))))
+  (set `self.WheelSpin` (mod (- (`self.WheelSpin`) (`KismetMathLibrary.RadiansToDegrees` (* _shown Delta))) 360000.0))
+  (bind _toe (- (* (`self.Steer`) 27.0) (* (`self.DriftAngle`) 1.5)))
+  (bind _front (`KismetMathLibrary.MakeRotator` 0.0 (`self.WheelSpin`) _toe))
+  (bind _rear (`KismetMathLibrary.MakeRotator` 0.0 (* (`self.WheelSpin`) 0.7736) 0.0))
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`self.WheelFL`) :`NewRotation` _front)
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`self.WheelFR`) :`NewRotation` _front)
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`self.WheelRL`) :`NewRotation` _rear)
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`self.WheelRR`) :`NewRotation` _rear)
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`self.SteeringWheel`) :`NewRotation` (`KismetMathLibrary.MakeRotator` (* (`self.Steer`) 65.0) -40.0 0.0))
+  ; Body follows the ground, rolls out of corners and shivers with the engine
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`self.Visual`) :`NewRotation` (`KismetMathLibrary.MakeRotator`
+    (- (`self.GroundRoll`) (* (`self.Lean`) 4.5)) (`self.GroundPitch`) (`self.DriftAngle`)))
+  (`SceneComponent.K2_SetRelativeLocation` :`self` (`self.Visual`) :`NewLocation` (`KismetMathLibrary.MakeVector` 0.0 0.0
+    (- (+ -74.0 (* (`KismetMathLibrary.Sin` (* _now 47.0)) 0.22)) (* (`self.Bounce`) 5.0))))
+  ; Camera opens up with speed
+  (bind _view (`KismetMathLibrary.SelectFloat` 50.0 (+ (`KismetMathLibrary.Lerp` (`self.ViewAngle`) (+ (`self.ViewAngle`) 14.0) (`KismetMathLibrary.FMin` _ratio 1.0)) (`KismetMathLibrary.SelectFloat` 8.0 0.0 (> (`self.BoostTime`) 0.0))) (`self.Showcase`)))
+  (`CameraComponent.SetFieldOfView` (`self.Camera`) (`KismetMathLibrary.FInterpTo` (`CameraComponent.FieldOfView` (`self.Camera`)) _view Delta 4.0))
+  ; The engine purrs higher with speed; tyres hiss when they slide
+  (`AudioComponent.SetPitchMultiplier` :`self` (`self.EngineSound`) :`NewPitchMultiplier` (+ 0.80 (* _ratio 1.05) (* (`self.Gas`) 0.12)))
+  (`AudioComponent.SetVolumeMultiplier` :`self` (`self.EngineSound`) :`NewVolumeMultiplier` (* (`self.VolEngine`) (+ 0.34 (* (`KismetMathLibrary.Abs` (`self.Gas`)) 0.14))))
+  (`AudioComponent.SetVolumeMultiplier` :`self` (`self.SkidSound`) :`NewVolumeMultiplier` (* (`KismetMathLibrary.FMax` 0.001 (`self.VolSounds`)) (`KismetMathLibrary.FClamp` (/ (- (`KismetMathLibrary.Abs` (`self.Slide`)) 260.0) 700.0) 0.001 1.0)
+    (`KismetMathLibrary.SelectFloat` 0.5 0.0 (`self.Grounded`))))
+  ; Boost: both exhausts spit fire. It bursts when it lights, and dies down in the last moments
+  (if (> (`self.BoostTime`) (+ (`self.BoostSeen`) 0.02))
+    (set `self.Flame` 1.6)
+    (if (`self.IsMine`)
+      (`GameplayStatics.PlaySound2D` "/Game/UI/race_boost.race_boost" (`self.VolSounds`))))
+  (set `self.BoostSeen` (`self.BoostTime`))
+  (set `self.Flame` (`KismetMathLibrary.FInterpTo` (`self.Flame`) (`KismetMathLibrary.SelectFloat` (`KismetMathLibrary.FMin` 1.0 (+ 0.35 (* (`self.BoostTime`) 2.0))) 0.0 (> (`self.BoostTime`) 0.0)) Delta 6.5))
+  (bind _lit (> (`self.Flame`) 0.05))
+  (`SceneComponent.SetVisibility` (`self.FlameL`) _lit false)
+  (`SceneComponent.SetVisibility` (`self.FlameR`) _lit false)
+  (`SceneComponent.SetVisibility` (`self.BoostLight`) _lit false)
+  (if _lit
+    (`MaterialInstanceDynamic.SetScalarParameterValue` (`self.FlamePaint`) "Power" (`self.Flame`))
+    (`LightComponent.SetIntensity` (`self.BoostLight`) (* (`self.Flame`) (+ 2.4 (* 0.4 (`KismetMathLibrary.Sin` (* _now 41.0))) (* 0.3 (`KismetMathLibrary.Sin` (* _now 67.0)))))))
+  ; The cat looks into the corner, leans in and swings its tail. The tail stands upright behind the back: further out,
+  ; its tip shows beside the shoulder or cheek from the front and looks like a lump
+  (bind _cat (cast `/Game/Cats/Shared/BP_Cat` (`ChildActorComponent.ChildActor` (`self.Cat`))))
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`/Game/Cats/Shared/BP_Cat.Body` _cat) :`NewRotation` (`KismetMathLibrary.MakeRotator`
+    (* (`self.Lean`) 8.0) (- (* (`self.Bounce`) 5.0) (* (`self.GroundPitch`) 0.25)) 0.0))
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`/Game/Cats/Shared/BP_Cat.Head` _cat) :`NewRotation` (`KismetMathLibrary.MakeRotator`
+    (* (`self.Lean`) 9.0) (- (* (`KismetMathLibrary.Sin` (* _now 1.7)) 1.5) (* (`self.Bounce`) 9.0)) (+ (* (`self.Steer`) 25.0) (* (`self.DriftAngle`) -0.5))))
+  ; The eyes lead the head into the corner. The one on the outside turns less, or its iris would vanish behind the cheek
+  (set `self.Gaze` (`KismetMathLibrary.FInterpTo` (`self.Gaze`) (`self.SteerInput`) Delta 11.0))
+  (`MeshComponent.SetScalarParameterValueOnMaterials` (`/Game/Cats/Shared/BP_Cat.EyeL` _cat) "Gaze" (* (`self.Gaze`) (`KismetMathLibrary.SelectFloat` 0.17 0.33 (< (`self.Gaze`) 0.0))))
+  (`MeshComponent.SetScalarParameterValueOnMaterials` (`/Game/Cats/Shared/BP_Cat.EyeR` _cat) "Gaze" (* (`self.Gaze`) (`KismetMathLibrary.SelectFloat` 0.33 0.17 (< (`self.Gaze`) 0.0))))
+  (bind _wag (* _now 2.4))
+  (bind _pull (* (`self.Lean`) -16.0))
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`/Game/Cats/Shared/BP_Cat.TailA` _cat) :`NewRotation` (`KismetMathLibrary.MakeRotator`
+    (+ -14.0 (* (`KismetMathLibrary.Sin` _wag) 5.0) _pull) 0.0 0.0))
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`/Game/Cats/Shared/BP_Cat.TailB` _cat) :`NewRotation` (`KismetMathLibrary.MakeRotator`
+    (+ -4.0 (* (`KismetMathLibrary.Sin` (- _wag 0.8)) 8.0) _pull) 0.0 0.0))
+  (`SceneComponent.K2_SetRelativeRotation` :`self` (`/Game/Cats/Shared/BP_Cat.TailC` _cat) :`NewRotation` (`KismetMathLibrary.MakeRotator`
+    (+ (* (`KismetMathLibrary.Sin` (- _wag 1.6)) 12.0) _pull) 0.0 0.0)))

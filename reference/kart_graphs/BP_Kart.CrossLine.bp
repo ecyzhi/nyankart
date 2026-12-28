@@ -1,0 +1,28 @@
+(fn `CrossLine`
+  (locals (Record :type "Boolean"))
+  (if (== (`self.Lap`) 0)
+    (set `self.Lap` 1)
+    (return))
+  (set `self.LastLap` (`self.LapTime`))
+  (set `self.LapTime` 0.0)
+  (if (or (<= (`self.BestLap`) 0.0) (< (`self.LastLap`) (`self.BestLap`)))
+    (set `self.BestLap` (`self.LastLap`)))
+  (set `self.Lap` (+ (`self.Lap`) 1))
+  (if (> (`self.Lap`) (`self.Laps`))
+    ; Over the line: the cat drives itself round while the results are up
+    (set `self.Racing` false)
+    (set `self.Finished` true)
+    (set `self.FinishTime` (`self.RaceTime`))
+    (set `self.Auto` true)
+    (set `self.IsBot` true))
+  ; Records and messages are for the player's own kart
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Pawn.GetController`)))
+  (bind _s (`/Game/Kart/Blueprints/BP_Player.Save` _p))
+  (set `local.Record` (or (<= (`/Game/Kart/Blueprints/BP_Save.BestLap` _s) 0.0) (< (`self.LastLap`) (`/Game/Kart/Blueprints/BP_Save.BestLap` _s))))
+  (if (`local.Record`)
+    (set `/Game/Kart/Blueprints/BP_Save.BestLap` _s (`self.LastLap`)))
+  (if (`self.Finished`)
+    (`/Game/Kart/Blueprints/BP_Player.Finish` _p)
+    (else
+      (`/Game/Kart/Blueprints/BP_Player.Say` _p (`KismetMathLibrary.SelectString` "New best lap!" (`KismetMathLibrary.SelectString` "Last lap!" "Next lap" (== (`self.Lap`) (`self.Laps`))) (`local.Record`)) 2.2)
+      (`GameplayStatics.PlaySound2D` "/Game/UI/race_lap.race_lap" (`self.VolSounds`)))))

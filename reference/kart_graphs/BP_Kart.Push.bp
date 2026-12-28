@@ -1,0 +1,7 @@
+(fn `Push`
+  (params (Way :type "Vector Structure") (Kick :type "Vector Structure"))
+  ; Moved aside by another kart, and knocked by it
+  (`self.K2_AddActorWorldOffset` :`DeltaLocation` Way :`bSweep` true)
+  (set `self.Speed` (+ (`self.Speed`) (`KismetMathLibrary.Dot_VectorVector` Kick (`self.GetActorForwardVector`))))
+  (set `self.Slide` (+ (`self.Slide`) (`KismetMathLibrary.Dot_VectorVector` Kick (`self.GetActorRightVector`))))
+  (set `self.Bounce` (`KismetMathLibrary.FMax` (`self.Bounce`) (`KismetMathLibrary.FMin` 0.6 (/ (`KismetMathLibrary.VSize` Kick) 900.0)))))

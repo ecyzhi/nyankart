@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nyankart</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="loading" role="status"><p id="loading-text">Loading the living room…</p><div class="bar"><i id="loading-bar"></i></div></div>
+    <p id="notice" role="status" hidden></p>
+    <div id="hud" hidden>
+      <div id="keys"><b>W S</b> drive <b>A D</b> steer <b>Space</b> drift <b>Q E</b> look round <b>C</b> see the cat <b>R</b> back on track <b>M</b> sound</div>
+      <div id="speed"><span><strong id="kmh">0</strong> km/h</span><div class="bar"><i id="boost-bar"></i></div><small id="boost-text">drift to charge a boost</small></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,45 @@
+(event `self.Tick`
+  (params (MyGeometry) (InDeltaTime))
+  (bind _p (cast `/Game/Kart/Blueprints/BP_Player` (`Widget.GetOwningPlayer`)))
+  (bind _k (cast `/Game/Kart/Blueprints/BP_Kart` (`UserWidget.GetOwningPlayerPawn`)))
+  (bind _race (== (`/Game/Kart/Blueprints/BP_Player.Mode` _p) 0))
+  ; Speed, and a bar that fills while drifting and empties while boosting
+  (`TextBlock.SetText` (`self.SpeedText`) (`KismetTextLibrary.Conv_IntToText` (`KismetMathLibrary.Round` (* (`KismetMathLibrary.Abs` (`/Game/Kart/Blueprints/BP_Kart.Speed` _k)) 0.036))))
+  (bind _boosting (> (`/Game/Kart/Blueprints/BP_Kart.BoostTime` _k) 0.0))
+  (`ProgressBar.SetPercent` (`self.BoostBar`) (`KismetMathLibrary.FMin` 1.0 (`KismetMathLibrary.SelectFloat` (/ (`/Game/Kart/Blueprints/BP_Kart.BoostTime` _k) 1.4) (/ (`/Game/Kart/Blueprints/BP_Kart.DriftTime` _k) 2.15) _boosting)))
+  (`TextBlock.SetText` (`self.BoostText`) (`KismetTextLibrary.Conv_StringToText` (`KismetMathLibrary.SelectString` "BOOST!"
+    (`KismetMathLibrary.SelectString` "let go to boost" "drift to charge a boost" (> (`/Game/Kart/Blueprints/BP_Kart.DriftTime` _k) 0.7)) _boosting)))
+  ; Laps and times
+  (`Widget.SetVisibility` (`self.LapPanel`) (select `bool` _race :`true` "HitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum"))
+  (`TextBlock.SetText` (`self.LapText`) (`KismetTextLibrary.Conv_StringToText` (`KismetStringLibrary.Concat_StrStr` (`KismetStringLibrary.Concat_StrStr` "Lap "
+    (`KismetStringLibrary.Conv_IntToString` (`KismetMathLibrary.Clamp` (`/Game/Kart/Blueprints/BP_Kart.Lap` _k) 1 (`/Game/Kart/Blueprints/BP_Kart.Laps` _k)))) (`KismetStringLibrary.Concat_StrStr` " / " (`KismetStringLibrary.Conv_IntToString` (`/Game/Kart/Blueprints/BP_Kart.Laps` _k))))))
+  (`TextBlock.SetText` (`self.TimeText`) (`KismetTextLibrary.Conv_StringToText` (`KismetStringLibrary.TimeSecondsToString` (`/Game/Kart/Blueprints/BP_Kart.RaceTime` _k))))
+  (bind _best (`/Game/Kart/Blueprints/BP_Save.BestLap` (`/Game/Kart/Blueprints/BP_Player.Save` _p)))
+  (`TextBlock.SetText` (`self.BestText`) (`KismetTextLibrary.Conv_StringToText` (`KismetStringLibrary.Concat_StrStr` "Best lap  " (`KismetMathLibrary.SelectString` (`KismetStringLibrary.TimeSecondsToString` _best) "-" (> _best 0.0)))))
+  (`TextBlock.SetText` (`self.LastText`) (`KismetTextLibrary.Conv_StringToText` (`KismetMathLibrary.SelectString` (`KismetStringLibrary.Concat_StrStr` "Last lap  " (`KismetStringLibrary.TimeSecondsToString` (`/Game/Kart/Blueprints/BP_Kart.LastLap` _k))) "" (> (`/Game/Kart/Blueprints/BP_Kart.LastLap` _k) 0.0))))
+  (bind _rivals (and _race (> (`/Game/Kart/Blueprints/BP_Save.Rivals` (`/Game/Kart/Blueprints/BP_Player.Save` _p)) 0)))
+  (`Widget.SetVisibility` (`self.PlaceText`) (select `bool` _rivals :`true` "HitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum"))
+  (`TextBlock.SetText` (`self.PlaceText`) (`KismetTextLibrary.Conv_StringToText` (`KismetStringLibrary.Concat_StrStr` (select `int` (`/Game/Kart/Blueprints/BP_Kart.Place` _k) :`0` "" :`1` "1st" :`2` "2nd" :`3` "3rd" :`4` "4th") " of 4")))
+  ; Map
+  (bind _at (`Actor.K2_GetActorLocation` _k))
+  (`Widget.SetRenderTranslation` (`self.KartDot`) (`KismetMathLibrary.MakeVector2D` (* (- (.x _at) 147.5) 0.0162346) (* (- (.y _at) -452.4) 0.0162346)))
+  (`Border.SetBrushColor` (`self.KartDot`) (`/Game/Kart/Blueprints/BP_Kart.MapColor` _k))
+  (bind _gate (`KismetArrayLibrary.Array_Get` (`/Game/Kart/Blueprints/BP_Kart.Gates` _k) (`/Game/Kart/Blueprints/BP_Kart.NextGate` _k)))
+  (`Widget.SetRenderTranslation` (`self.GateDot`) (`KismetMathLibrary.MakeVector2D` (* (- (.x _gate) 147.5) 0.0162346) (* (- (.y _gate) -452.4) 0.0162346)))
+  (`Widget.SetVisibility` (`self.GateDot`) (select `bool` (`/Game/Kart/Blueprints/BP_Kart.Racing` _k) :`true` "HitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum"))
+  (for (_o _i) (`/Game/Kart/Blueprints/BP_Player.Karts` _p)
+    (if (> _i 0)
+      (bind _dot (`KismetArrayLibrary.Array_Get` (`|MakeArray` (`self.Rival1`) (`self.Rival2`) (`self.Rival3`)) (- _i 1)))
+      (`Widget.SetVisibility` _dot (select `bool` _rivals :`true` "HitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum"))
+      (`Border.SetBrushColor` _dot (`/Game/Kart/Blueprints/BP_Kart.MapColor` _o))
+      (bind _w (`Actor.K2_GetActorLocation` _o))
+      (`Widget.SetRenderTranslation` _dot (`KismetMathLibrary.MakeVector2D` (* (- (.x _w) 147.5) 0.0162346) (* (- (.y _w) -452.4) 0.0162346)))))
+  ; Countdown and messages
+  (bind _count (`/Game/Kart/Blueprints/BP_Player.Countdown` _p))
+  (bind _said (> (`/Game/Kart/Blueprints/BP_Player.NoteTime` _p) 0.0))
+  (`TextBlock.SetText` (`self.BigText`) (`KismetTextLibrary.Conv_StringToText` (`KismetMathLibrary.SelectString` (`KismetStringLibrary.Conv_IntToString` (`KismetMathLibrary.FCeil` _count)) "" (and _race (> _count 0.0)))))
+  (`TextBlock.SetText` (`self.NoteText`) (`KismetTextLibrary.Conv_StringToText` (`KismetMathLibrary.SelectString` "Wrong way!"
+    (`KismetMathLibrary.SelectString` "Follow the white dot on the map" (`KismetMathLibrary.SelectString` (`/Game/Kart/Blueprints/BP_Player.Note` _p) "" _said) (and (`/Game/Kart/Blueprints/BP_Kart.Racing` _k) (`/Game/Kart/Blueprints/BP_Kart.OffTrack` _k)))
+    (> (`/Game/Kart/Blueprints/BP_Kart.WrongWay` _k) 0.8))))
+  ; Key hints show for the first seconds of a drive
+  (`Widget.SetVisibility` (`self.TipPanel`) (select `bool` (and (== (`/Game/Kart/Blueprints/BP_Save.Tips` (`/Game/Kart/Blueprints/BP_Player.Save` _p)) 1) (< (`/Game/Kart/Blueprints/BP_Player.DriveTime` _p) 16.0)) :`true` "HitTestInvisible" :`false` "Collapsed" :!type "ESlateVisibility Enum")))

@@ -1,0 +1,12 @@
+(fn `GridPlace`
+  (params (Slot :type "Integer"))
+  (returns (Place :type "Transform Structure"))
+  ; Two staggered columns behind the start line; slot 3 is the last one
+  (bind _k (`/Game/Kart/Blueprints/BP_Kart.Track` (`KismetArrayLibrary.Array_Get` (`self.Karts`) 0)))
+  (bind _line (`KismetArrayLibrary.Array_Get` _k 9))
+  (bind _dir (`KismetMathLibrary.Normal` (- (`KismetArrayLibrary.Array_Get` _k 10) (`KismetArrayLibrary.Array_Get` _k 8))))
+  (bind _back (select `int` Slot :`0` 330.0 :`1` 520.0 :`2` 790.0 :`3` 980.0))
+  (bind _side (select `int` Slot :`0` -210.0 :`1` 210.0 :`2` -210.0 :`3` 210.0))
+  (return (`KismetMathLibrary.MakeTransform`
+    (`KismetMathLibrary.MakeVector` (- (.x _line) (* (.x _dir) _back) (* (.y _dir) _side)) (+ (- (.y _line) (* (.y _dir) _back)) (* (.x _dir) _side)) 76.0)
+    (`KismetMathLibrary.MakeRotator` 0.0 0.0 (.yaw (`KismetMathLibrary.Conv_VectorToRotator` _dir))) (1 1 1))))

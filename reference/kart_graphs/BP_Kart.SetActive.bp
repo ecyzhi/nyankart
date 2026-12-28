@@ -1,0 +1,14 @@
+(fn `SetActive`
+  (params (On :type "Boolean"))
+  ; Rivals sit out free driving: unseen, untouchable and without a thought
+  (`self.SetActorHiddenInGame` (not On))
+  (`self.SetActorTickEnabled` On)
+  (bind _cat (`ChildActorComponent.ChildActor` (`self.Cat`)))
+  (if (`KismetSystemLibrary.IsValid` _cat)
+    (`Actor.SetActorHiddenInGame` _cat (not On)))
+  (if On
+    (`AudioComponent.Play` (`self.EngineSound`) 0.0)
+    (`AudioComponent.Play` (`self.SkidSound`) 0.0)
+    (else
+      (`AudioComponent.Stop` (`self.EngineSound`))
+      (`AudioComponent.Stop` (`self.SkidSound`)))))

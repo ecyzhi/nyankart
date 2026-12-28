@@ -1,0 +1,9 @@
+(event `self.PreConstruct`
+  (params (IsDesignTime))
+  (`TextBlock.SetText` (`self.TitleText`) (`self.Title`)))
+(event `self.Bar.OnValueChanged`
+  (params (Value))
+  (set `self.Changed` true))
+(event `self.Tick`
+  (params (MyGeometry) (InDeltaTime))
+  (`TextBlock.SetText` (`self.ValueText`) (`KismetTextLibrary.Conv_IntToText` (`KismetMathLibrary.Round` (* (`Slider.GetValue` (`self.Bar`)) 100.0)))))

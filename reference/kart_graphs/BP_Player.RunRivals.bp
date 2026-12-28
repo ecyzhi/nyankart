@@ -1,0 +1,15 @@
+(fn `RunRivals`
+  (params (Go :type "Boolean") (Racing :type "Boolean"))
+  (bind _me (cast `/Game/Kart/Blueprints/BP_Kart` (`Controller.K2_GetPawn`)))
+  (bind _s (`self.Save`))
+  (bind _level (select `int` (`/Game/Kart/Blueprints/BP_Save.Rivals` _s) :`0` 0.90 :`1` 0.86 :`2` 0.92 :`3` 0.985))
+  (for (_k _i) (`self.Karts`)
+    (if (> _i 0)
+      (set `/Game/Kart/Blueprints/BP_Kart.CanDrive` _k Go)
+      (if (and Racing (not (`/Game/Kart/Blueprints/BP_Kart.Finished` _k)))
+        (set `/Game/Kart/Blueprints/BP_Kart.Racing` _k true))
+      (set `/Game/Kart/Blueprints/BP_Kart.VolEngine` _k (* 0.8 (`/Game/Kart/Blueprints/BP_Save.Master` _s) (`/Game/Kart/Blueprints/BP_Save.Engine` _s)))
+      (set `/Game/Kart/Blueprints/BP_Kart.VolSounds` _k (* 0.6 (`/Game/Kart/Blueprints/BP_Save.Master` _s) (`/Game/Kart/Blueprints/BP_Save.Sounds` _s)))
+      ; Rivals far ahead of the player ease off, those far behind try harder
+      (bind _gap (- (`/Game/Kart/Blueprints/BP_Kart.Progress` _k) (`/Game/Kart/Blueprints/BP_Kart.Progress` _me)))
+      (set `/Game/Kart/Blueprints/BP_Kart.Pace` _k (`KismetMathLibrary.FInterpTo` (`/Game/Kart/Blueprints/BP_Kart.Pace` _k) (* _level (`/Game/Kart/Blueprints/BP_Kart.Skill` _k) (`KismetMathLibrary.FClamp` (- 1.0 (* _gap 0.0011)) 0.90 1.08)) (`GameplayStatics.GetWorldDeltaSeconds`) 1.5)))))
