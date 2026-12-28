@@ -1,6 +1,6 @@
 # Nyankart
 
-A cat kart racer for the browser, based on the Unreal game in `D:\repos\catcart`. You race three other cats over three laps of the living room, or drive around freely. The cat's looks come next, multiplayer later.
+A cat kart racer for the browser, based on the Unreal game in `D:\repos\catcart`. You race three other cats over three laps of the living room, or drive around freely. The cats have layered fur. Multiplayer comes later.
 
 Built with TypeScript, three.js (drawing), Rapier (collisions) and Vite.
 
@@ -26,7 +26,7 @@ Then open the address it prints. `npm test` checks the driving and whole races, 
 
 | Folder | What is in it |
 |---|---|
-| `assets/models` | `kart`, `cat`, `cat_wear`, `cat_fur_near`, `cat_fur_far`, `room`, `room_collision` (GLB) |
+| `assets/models` | `kart`, `cat`, `cat_wear`, `cat_fur_near`, `cat_fur_far`, `cat_tips`, `room`, `room_collision` (GLB) |
 | `assets/textures` | Painted coats and eyes for the four cats, coat masks for a fur shader, tiling room surfaces |
 | `assets/data` | `track`, `kart` (driving values), `cats` (colours, skill), `surfaces` (room material recipes) |
 | `assets/ui`, `assets/sounds` | Logo, portraits, track map; engine, skid, race and menu sounds |
@@ -38,14 +38,18 @@ Then open the address it prints. `npm test` checks the driving and whole races, 
 - Units are metres, +Y is up, and the kart and cats face **+X**.
 - `kart.glb`: `WheelFL/FR/RL/RR` and `SteeringWheel` are separate nodes. Add the cat to `CatSeat`. `ExhaustL/R` mark the boost flames.
 - `cat.glb`: `Body > Head > EyeL, EyeR, Whiskers` and `Body > TailA > TailB > TailC`, all separate for animation. It wears the grey coat; swap in the others from `cats.json`. The coat uses the **second** UV set (in three.js, `texture.channel = 1` and `flipY = false`).
-- `cat_fur_*.glb` has the same nodes and needs a custom shader (`reference/unreal/layer_fur.py`). Its four UV sets hold hair data, so don't let a compressor quantise them.
+- `cat_fur_near.glb` (20 layers) and `cat_fur_far.glb` (8 layers) are the coat, and `cat_tips.glb` the ear tufts and loose hairs. All hang on the same nodes as the cat. `src/game/fur.ts` draws them and `tools/pack_fur.mjs` explains what is stored in them.
 - `room.glb` is the whole placed room. Its materials are plain colours; `surfaces.json` says how to add the textures. The floor boards are a shader in `reference/unreal/world_materials.py`.
 - `room_collision.glb` holds only the solid things, plus invisible walls, for a physics mesh.
 
 ## Making the assets again
 
 ```powershell
-& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P tools\convert_assets.py -- kart cat fur room textures
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P tools\convert_assets.py -- kart cat fur tips room textures
+```
+
+```powershell
+node tools\pack_fur.mjs
 ```
 
 ```powershell

@@ -181,6 +181,7 @@ async function main() {
     const shown = race.racers.map((r, i) => between(before[i], r.kart, Math.min(1, clock / STEP))), me = race.racers[0]
     if (running) race.racers.forEach((r, i) => {
       const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
+      view.showFur(settings.quality !== 'low' && (i === 0 || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
       view.shade(world.groundBelow(shown[i].x, shown[i].y + 0.4, shown[i].z, 9))
       if (lit && i === 0) sound.play('race_boost')
     })

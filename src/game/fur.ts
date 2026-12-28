@@ -1,0 +1,185 @@
+import * as THREE from 'three'
+import { model, url } from './files.ts'
+
+/** The colours of a coat. The pattern picture says where each goes: red marking, green patch, blue white, alpha shade. */
+export interface Coat { pattern: string; base: string; marking: string; patch: string; white: string }
+
+const data = (path: string) => {
+  const t = new THREE.TextureLoader().load(url(path)) // numbers, not a picture: no colour conversion
+  t.flipY = false
+  t.generateMipmaps = false
+  t.minFilter = THREE.LinearFilter
+  return t
+}
+
+/** A soft white light that follows the camera and touches only the cats, as in Unreal: the side away from the windows would go dark. */
+export const CAT_LIGHT = /* glsl */ `
+  vec3 catLight(vec3 n, vec3 toEye) { return vec3(1.0, 0.985, 0.965) * 0.34 * clamp(dot(n, normalize(toEye + vec3(-0.15, 0.35, 0.0))) * 0.75 + 0.25, 0.0, 1.0); }
+`
+
+/**
+ * Unreal's M_CoatLayers: the body repeated in thin layers, with hairs drawn on them as dots that line up into strands.
+ * Unreal let every pixel be either hair or gap and smoothed that over several frames; here the layers blend instead.
+ */
+function furMaterial(coat: Coat, parts: THREE.Texture) {
+  const m = new THREE.MeshStandardMaterial({ name: 'CatFur', roughness: 0.9, metalness: 0, transparent: true, side: THREE.FrontSide, envMapIntensity: 0.6 })
+  const uniforms = {
+    pattern: { value: data(coat.pattern) }, parts: { value: parts },
+    base: { value: new THREE.Color(coat.base) }, marking: { value: new THREE.Color(coat.marking) }, patchColor: { value: new THREE.Color(coat.patch) }, whiteColor: { value: new THREE.Color(coat.white) },
+  }
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = 'attribute vec2 hairSpot;\nattribute vec4 _fur;\nvarying vec2 vSpot, vDots;\nvarying vec4 vFur;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = uv; vDots = hairSpot; vFur = _fur;')
+    shader.fragmentShader = /* glsl */ `
+      uniform sampler2D pattern, parts; uniform vec3 base, marking, patchColor, whiteColor;
+      varying vec2 vSpot, vDots; varying vec4 vFur;
+      ${CAT_LIGHT}
+      vec4 rnd(vec2 p) { vec4 q = fract(p.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
+    ` + shader.fragmentShader
+      .replace('#include <map_fragment>', /* glsl */ `
+        const float CELLS = 1480.0;                                       // hairs across the coat map
+        float H = vFur.x, thin = vFur.z, stretch = vFur.w * 3.0 - 1.0;
+        float dense = CELLS * (thin > rnd(floor(vDots * CELLS * 0.25) + 311.0).x ? 1.35 : 1.0)      // short fur is fine fur; the two mix where it gets longer
+          * exp2(floor(stretch + rnd(floor(vDots * CELLS * 0.25) + 97.0).x));                         // and hairs keep their size where the coat map is stretched
+        vec2 g = vDots * dense;
+        float cell = max(length(dFdx(vDots)), length(dFdy(vDots))) * dense;                          // how many hairs share a pixel
+        // hairs thinner than a pixel can't be seen: draw them thicker instead, up to four times. Neighbouring patches change size one by one, so nothing pops
+        float thicker = exp2(floor(clamp(log2(cell / 0.34), 0.0, 2.0) + rnd(floor(vDots * CELLS * 0.0625) + 53.0).x * 0.999));
+        float haze = 0.55 * smoothstep(1.7, 2.8, log2(cell / 0.34));                                      // and let them melt together with distance, or the coat looks like gravel
+        dense /= thicker; cell /= thicker;
+        g = vDots * dense;
+        float blur = max(haze, smoothstep(0.55, 1.40, cell));
+        // tufts: neighbouring hairs reach the same height, so the coat has soft lumps instead of a mown lawn
+        vec2 tq = vDots * 92.0, ti = floor(tq), tf = fract(tq);
+        tf = tf * tf * (3.0 - 2.0 * tf);
+        float tuft = mix(mix(rnd(ti).x, rnd(ti + vec2(1, 0)).x, tf.x), mix(rnd(ti + vec2(0, 1)).x, rnd(ti + 1.0).x, tf.x), tf.y);
+        tuft = clamp((mix(tuft, vFur.y, 0.35) - 0.5) * mix(1.6, 0.65, blur) + 0.5, 0.0, 1.0);          // calmer from afar, or the coat looks like cotton wool
+        float hit = 0.0, reach = 0.8, tone = 0.5, soft = clamp(cell * 0.6, 0.10, 0.5);
+        vec2 at = vSpot;
+        for (int k = 0; k < 2; k++) {                                     // two crossed grids of hairs
+          vec2 q = k == 0 ? g : vec2(0.829 * g.x - 0.559 * g.y, 0.559 * g.x + 0.829 * g.y) * 1.13 + 17.7;
+          vec2 id = floor(q);
+          vec4 r = rnd(id + float(k) * 91.0);
+          vec2 mid = id + 0.5 + (r.xy - 0.5) * 0.44;
+          float tall = (0.55 + 0.45 * r.z) * mix(0.50, 1.0, tuft);
+          float wide = 0.60 * (1.0 - pow(clamp(H / tall, 0.0, 1.0), 1.7));
+          float inside = H < tall ? smoothstep(wide + soft * 0.3, wide * (1.0 - soft), length(q - mid)) : 0.0;
+          if (inside > hit) {
+            hit = inside; reach = tall; tone = r.w;
+            vec2 back = k == 0 ? mid : vec2(0.829 * (mid.x - 17.7) + 0.559 * (mid.y - 17.7), -0.559 * (mid.x - 17.7) + 0.829 * (mid.y - 17.7)) / 1.13;
+            at = vSpot + back / dense - vDots;                            // the whole hair takes the colour of its root
+          }
+        }
+        // from afar single hairs are smaller than a pixel: use how much of the skin they would cover at this height
+        float cover = clamp(1.30 * pow(clamp(1.0 - H / mix(0.52, 1.0, tuft), 0.0, 1.0), 0.85), 0.0, 1.0);
+        float a = mix(hit, cover, blur);
+        vec4 bare = textureLod(parts, vSpot, 0.0);                        // nothing grows on nose, smile, pads and eyes
+        a *= 1.0 - smoothstep(0.22, 0.45, max(bare.r, max(bare.g, bare.b)));
+        if (a < 0.02) discard;
+        vec4 P = textureLod(pattern, mix(at, vSpot, blur), 0.0);
+        vec3 look = mix(mix(mix(base, patchColor, P.g), marking, P.r), whiteColor, P.b) * P.a * 1.4;
+        float shade = mix(mix(0.30, 0.46, thin), 1.12, pow(clamp(H / mix(reach, 0.85, blur), 0.0, 1.0), 0.80));       // dark between the hairs, light at the tips
+        shade *= mix(1.0, mix(0.74, 1.26, tone), (1.0 - 0.6 * blur) * (1.0 - 0.15 * thin)) * mix(0.84, 1.08, tuft);
+        diffuseColor = vec4(look * shade * vec3(0.97, 1.0, 1.06), a);      // the floor throws brown light at it, which single hairs hardly show`)
+      .replace('#include <normal_fragment_begin>', /* glsl */ `#include <normal_fragment_begin>
+        vec3 toEye = normalize(vViewPosition);
+        normal = normalize(normalize(vNormal) + 0.45 * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz + 0.35 * toEye);      // light goes round hair`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * catLight(normal, toEye);')
+  }
+  m.customProgramCacheKey = () => 'fur'
+  return m
+}
+
+/** Single hairs over the layers: ear tufts and wisps. Each is a ribbon that turns to face the camera. */
+function tipMaterial(coat: Coat) {
+  const m = new THREE.MeshStandardMaterial({ name: 'CatTips', roughness: 0.85, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.6 })
+  const uniforms = {
+    pattern: { value: data(coat.pattern) },
+    base: { value: new THREE.Color(coat.base) }, marking: { value: new THREE.Color(coat.marking) }, patchColor: { value: new THREE.Color(coat.patch) }, whiteColor: { value: new THREE.Color(coat.white) },
+  }
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = 'attribute vec4 _way;\nattribute float _along;\nvarying vec2 vSpot;\nvarying float vAlong;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = uv; vAlong = _along;')
+      .replace('#include <project_vertex>', /* glsl */ `
+        vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+        vec3 across = cross(normalize((modelViewMatrix * vec4(_way.xyz, 0.0)).xyz), normalize(mvPosition.xyz));
+        mvPosition.xyz += across / max(length(across), 0.001) * _way.w * max(1.0, -mvPosition.z * 0.35);      // a little thicker from afar, or they would flicker
+        gl_Position = projectionMatrix * mvPosition;`)
+    shader.fragmentShader = `uniform sampler2D pattern; uniform vec3 base, marking, patchColor, whiteColor; varying vec2 vSpot; varying float vAlong;\n${CAT_LIGHT}` + shader.fragmentShader
+      .replace('#include <map_fragment>', /* glsl */ `
+        vec4 P = textureLod(pattern, vSpot, 0.0);
+        diffuseColor.rgb = mix(mix(mix(base, patchColor, P.g), marking, P.r), whiteColor, P.b) * P.a * 1.4 * mix(0.62, 1.10, vAlong) * vec3(0.97, 1.0, 1.06);`)
+      .replace('#include <normal_fragment_begin>', /* glsl */ `
+        float faceDirection = 1.0;
+        vec3 toEye = normalize(vViewPosition);
+        vec3 normal = normalize(normalize(vNormal) + 0.45 * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz + 0.35 * toEye), nonPerturbedNormal = normal;`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * catLight(normal, toEye);')
+  }
+  m.customProgramCacheKey = () => 'tips'
+  return m
+}
+
+const PARTS = ['Body', 'Head', 'TailA', 'TailB', 'TailC'] as const
+
+/** The fur shapes, shared by all cats: many layers for close by, few for rivals further away. */
+export class FurCoats {
+  readonly parts = data('textures/cats/masks/parts.webp')
+  private readonly shapes: Record<'near' | 'far', Map<string, THREE.BufferGeometry>>
+  private readonly tips: THREE.Group
+  constructor(near: THREE.Group, far: THREE.Group, tips: THREE.Group) {
+    this.tips = tips
+    const shapes = (g: THREE.Group) => new Map(PARTS.map(p => {
+      const mesh = g.getObjectByName('Fur' + p)
+      if (!(mesh instanceof THREE.Mesh)) throw new Error(`The fur has no part called ${p}`)
+      const shape = mesh.geometry as THREE.BufferGeometry
+      shape.setAttribute('hairSpot', shape.getAttribute('uv1'))
+      shape.deleteAttribute('uv1')
+      return [p as string, shape]
+    }))
+    this.shapes = { near: shapes(near), far: shapes(far) }
+  }
+
+  /** Puts fur on a cat. Its parts move with the body parts they grow on. */
+  dress(cat: THREE.Object3D, coat: Coat) {
+    const material = furMaterial(coat, this.parts), hairs = tipMaterial(coat), layers = { near: [] as THREE.Mesh[], far: [] as THREE.Mesh[] }
+    for (const p of PARTS) {
+      const skin = cat.getObjectByName(p)
+      if (!skin) throw new Error(`The cat has no part called ${p}`)
+      for (const level of ['near', 'far'] as const) {
+        const mesh = new THREE.Mesh(this.shapes[level].get(p), material)
+        mesh.name = `Fur${p}`
+        mesh.receiveShadow = true // the body underneath casts the shadow
+        mesh.visible = false
+        skin.add(mesh)
+        layers[level].push(mesh)
+      }
+      const loose = new THREE.Mesh((this.tips.getObjectByName('Tips' + p) as THREE.Mesh).geometry, hairs)
+      loose.receiveShadow = true
+      loose.visible = false
+      skin.add(loose)
+      layers.near.push(loose)
+    }
+    return (level: 'near' | 'far' | 'none') => {
+      for (const l of ['near', 'far'] as const) for (const mesh of layers[l]) mesh.visible = l === level
+    }
+  }
+}
+
+export async function loadFur() {
+  return new FurCoats(...(await Promise.all([model('models/cat_fur_near.glb'), model('models/cat_fur_far.glb'), model('models/cat_tips.glb')])))
+}
+
+/** The skin under the fur is darker, except where it is bare: nose, pads, smile and eye rims. */
+export function skinUnderFur(m: THREE.MeshStandardMaterial, parts: THREE.Texture) {
+  m.onBeforeCompile = shader => {
+    shader.uniforms.parts = { value: parts }
+    shader.fragmentShader = `uniform sampler2D parts;\n${CAT_LIGHT}` + shader.fragmentShader
+      .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+        vec4 bare = texture2D(parts, vMapUv);
+        diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.2, 0.5, max(bare.r, max(bare.g, bare.b))));`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * catLight(normal, normalize(vViewPosition));')
+  }
+  m.customProgramCacheKey = () => 'skin'
+}

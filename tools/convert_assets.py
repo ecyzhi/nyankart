@@ -1,10 +1,10 @@
 """Turns the Cat Cart (Unreal) source art into files a browser can load. Reads catcart, writes only to nyankart/assets.
 
-    blender -b --factory-startup -P tools/convert_assets.py -- kart|cat|fur|room|textures [more groups]
+    blender -b --factory-startup -P tools/convert_assets.py -- kart|cat|fur|tips|room|textures [more groups]
 
 Models come out as GLB in metres, +Y up, the kart and cats facing +X. Positions convert from Blender as (x, y, z) -> (x, z, -y).
 """
-import json, math, os, shutil, sys
+import json, math, os, shutil, struct, sys
 import bpy
 import numpy as np
 
@@ -136,6 +136,17 @@ srgb = lambda a: np.where(a <= 0.0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9)
 step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))[..., None]
 
 
+def pattern(name, size):
+    """A coat pattern without its hair-thin white lines: the point of the blaze ends in one, which shows as a row of specks."""
+    a = raw(f"{EXP}/cat2/T_Coat_{name}.png", size)
+    w = a[..., 2]
+    for pick in (np.minimum, np.maximum):                                        # shrink the white by four pixels, then grow it back
+        for axis in (0, 1):
+            w = pick.reduce([np.roll(w, k, axis) for k in range(-4, 5)])
+    a[..., 2] = np.minimum(w, a[..., 2])
+    return a
+
+
 def kart():
     k = read(f"{EXP}/kart/kart.json")
     rig = k["rig"]
@@ -171,11 +182,11 @@ def cat_tree(prefix, fmt, ratios, info, wrap=True):
 def cat():
     looks, info = read(f"{SRC}/looks.json"), read(f"{EXP}/cat2/cat.json")
     clear()
-    N = 1024
+    N = 2048                                                                     # the coat map has many small islands: any smaller and colours leak across their edges
     parts_map = raw(f"{EXP}/cat2/T_Cat_Parts.png", N)
     skins = {}
     for n, l in looks.items():
-        P = raw(f"{EXP}/cat2/T_Coat_{l['pattern']}.png", N)
+        P = pattern(l["pattern"], N)
         base, mark, patch, white = (rgb(l[k]) for k in ("base", "marking", "patch", "white"))
         c = base + (patch - base) * P[..., 1:2]                                  # the mix every cat material in Unreal starts from
         c = c + (mark - c) * P[..., 0:1]
@@ -194,10 +205,10 @@ def cat():
         for cy, cz, s, a in ((-0.24, 0.34, 0.20, 1.0), (0.26, -0.30, 0.08, 0.6)):
             e = e + (1 - e) * a * (1 - step(s * 0.8, s, np.hypot(y - cy, z - cz)))
         skins[n + "Eye"] = write(f"textures/cats/eye_{n.lower()}.webp", srgb(np.clip(e, 0, 1)).astype(np.float32))
-    write("textures/cats/coat_normal.webp", raw(f"{EXP}/cat2/T_Cat_N.png", N)[..., :3], 92)
-    for n in ("Bicolour", "Calico", "Plain", "Points", "SoftTabby", "Tabby"):    # masks for a custom fur shader: R marking, G patch, B white, A shade
-        write(f"textures/cats/masks/pattern_{n.lower()}.png", raw(f"{EXP}/cat2/T_Coat_{n}.png", N))
-    write("textures/cats/masks/parts.png", raw(f"{EXP}/cat2/T_Cat_Parts.png", N))      # R nose, G pads, B eyes and mouth: no fur grows there
+    write("textures/cats/coat_normal.webp", raw(f"{EXP}/cat2/T_Cat_N.png", 1024)[..., :3], 92)
+    for n in sorted({l["pattern"] for l in looks.values()}):    # masks for a custom fur shader: R marking, G patch, B white, A shade
+        write(f"textures/cats/masks/pattern_{n.lower()}.webp", pattern(n, N), 96)
+    write("textures/cats/masks/parts.webp", raw(f"{EXP}/cat2/T_Cat_Parts.png", N), 96)      # R nose, G pads, B eyes and mouth: no fur grows there
 
     root = node("Cat")
     p = cat_tree("", EXP + "/cat2/SM_Cat_{}.fbx", {"Body": 0.22, "Head": 0.4, "TailA": 0.5, "TailB": 0.5, "TailC": 0.5}, info)
@@ -239,7 +250,7 @@ def cat():
                 d = s[min(i + 1, len(s) - 1)] - s[max(i - 1, 0)]
                 d = d / max(np.linalg.norm(d), 1e-9)
                 a = np.cross(d, (0, 0, 1)); a /= max(np.linalg.norm(a), 1e-9)
-                b, w = np.cross(d, a), 0.0011 * (1 - 0.8 * i / max(len(s) - 1, 1))
+                b, w = np.cross(d, a), 0.0019 * (1 - 0.8 * i / max(len(s) - 1, 1))
                 k = len(verts)
                 verts += [tuple(q + w * (a * math.cos(t) + b * math.sin(t))) for t in (0, 2.0944, 4.18879)]
                 if i:
@@ -276,6 +287,59 @@ def fur():
             for u in o.data.uv_layers[1:]:                                       # the exporter drops UV sets no material uses unless told otherwise
                 u.active = False
         save(f"models/cat_fur_{level}.glb", export_unused_textures=True, export_texcoords=True)
+
+
+def tips():
+    """The loose hairs over the layered fur: ear tufts and wisps. Written as ribbons that the shader turns to the camera."""
+    rng = np.random.default_rng(4)
+    parts, nodes = [], []
+    for part, share in (("Head", 0.30), ("Body", 0.25), ("TailA", 0.4), ("TailB", 0.4), ("TailC", 0.4)):
+        clear()
+        bpy.ops.wm.usd_import(filepath=f"{EXP}/cat2/GR_Tips_{part}.usdc")
+        o = next(x for x in bpy.data.objects if x.type == "CURVES")
+        n = len(o.data.curves)
+        pos, uv = np.empty(n * 12, np.float32), np.empty(n * 2, np.float32)                          # four points a hair
+        o.data.attributes["position"].data.foreach_get("vector", pos)
+        o.data.attributes["groom_root_uv"].data.foreach_get("vector", uv)
+        M = np.array(o.matrix_world)
+        pos, uv = (pos.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]).reshape(n, 4, 3), uv.reshape(n, 2)
+        tuft = np.abs(uv - 0.75).max(1) < 1e-3                                                       # cat2.WHITE_SPOT: the white hair in the ears
+        keep = tuft | (rng.random(n) < share)
+        pos, uv, tuft = pos[keep], uv[keep], tuft[keep]
+        n = len(pos)
+        print("TIPS", part, n, "of them tufts", int(tuft.sum()), "reach", pos.reshape(-1, 3).min(0).round(2), pos.reshape(-1, 3).max(0).round(2))
+        way = np.gradient(pos, axis=1)
+        way /= np.maximum(np.linalg.norm(way, axis=2, keepdims=True), 1e-9)
+        out_ = pos[:, :1] - pos.reshape(-1, 3).mean(0)                                               # roughly away from the body, for the light
+        out_ = np.repeat(out_ / np.maximum(np.linalg.norm(out_, axis=2, keepdims=True), 1e-9), 4, 1)
+        yup = lambda a: np.stack([a[..., 0], a[..., 2], -a[..., 1]], -1)
+        two = lambda a: np.repeat(a.reshape(n * 4, -1), 2, 0)
+        width = np.tile([1.0, 0.85, 0.6, 0.15], n) * np.repeat(np.where(tuft, 0.0016, 0.0010), 4)
+        side = np.tile([1.0, -1.0], n * 4)
+        q = np.arange(n)[:, None, None] * 8 + np.arange(3)[None, :, None] * 2 + np.array([0, 1, 2, 2, 1, 3])[None, None]
+        parts.append(dict(name="Tips" + part, POSITION=two(yup(pos)).astype("<f4"), NORMAL=two(yup(out_)).astype("<f4"), TEXCOORD_0=two(np.repeat(np.stack([uv[:, 0], 1 - uv[:, 1]], 1), 4, 0)).astype("<f4"),
+                          _WAY=np.concatenate([two(yup(way)), (side * np.repeat(width, 2))[:, None]], 1).astype("<f4"), _ALONG=np.repeat(np.tile([0, 1 / 3, 2 / 3, 1], n), 2)[:, None].astype("<f4"), index=q.astype("<u4").ravel()))
+    data, views, accessors, meshes = b"", [], [], []
+    for p in parts:
+        ids = {}
+        for k, a in p.items():
+            if k == "name":
+                continue
+            views.append(dict(buffer=0, byteOffset=len(data), byteLength=a.nbytes, target=34963 if k == "index" else 34962))
+            size = 1 if a.ndim == 1 else a.shape[1]
+            acc = dict(bufferView=len(views) - 1, componentType=5125 if k == "index" else 5126, count=len(a), type={1: "SCALAR", 2: "VEC2", 3: "VEC3", 4: "VEC4"}[size])
+            if k == "POSITION":
+                acc.update(min=a.min(0).tolist(), max=a.max(0).tolist())
+            accessors.append(acc)
+            ids[k] = len(accessors) - 1
+            data += a.tobytes()
+        meshes.append(dict(name=p["name"], primitives=[dict(attributes={k: v for k, v in ids.items() if k != "index"}, indices=ids["index"])]))
+    names = [dict(name=m["name"], mesh=i) for i, m in enumerate(meshes)]
+    head = json.dumps(dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=list(range(len(names))))], nodes=names, meshes=meshes, accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(data))])).encode()
+    head += b" " * (-len(head) % 4)
+    with open(out("models/cat_tips.glb"), "wb") as f:
+        f.write(b"glTF" + struct.pack("<II", 2, 28 + len(head) + len(data)) + struct.pack("<I", len(head)) + b"JSON" + head + struct.pack("<I", len(data)) + b"BIN\0" + data)
+    print("SAVED models/cat_tips.glb", f"{(28 + len(head) + len(data)) / 1e6:.2f} MB")
 
 
 SOFT = {"sofa": (0.42, 0.35), "cattower": (0.80, 0.35)}                           # depth as a share of width (from build_level.py), triangles kept

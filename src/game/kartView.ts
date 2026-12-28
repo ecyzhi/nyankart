@@ -2,9 +2,11 @@ import * as THREE from 'three'
 import { approach, clamp, DEG } from '../sim/math.ts'
 import type { KartState, KartTuning } from '../sim/types.ts'
 import { model, url } from './files.ts'
+import { type Coat, type FurCoats, loadFur, skinUnderFur } from './fur.ts'
 
 export interface CatLook {
   id: string; name: string; coat: string; eyes: string; portrait: string; mapColor: string; skill: number; lane: number
+  fur: Coat
   kart: { paint: string | null; stripe: { color: string; halfWidth: number } | null; hub: string | null; rim: string | null }
 }
 
@@ -81,8 +83,10 @@ export class KartView {
   private readonly parts
 
   private readonly tuning: KartTuning
+  /** Many layers of fur, few, or none. */
+  readonly showFur: (level: 'near' | 'far' | 'none') => void
 
-  constructor(kart: THREE.Group, cat: THREE.Group, look: CatLook, tuning: KartTuning, sharpness: number) {
+  constructor(kart: THREE.Group, cat: THREE.Group, look: CatLook, tuning: KartTuning, sharpness: number, furs: FurCoats) {
     this.tuning = tuning
     this.visual.add(kart)
     kart.getObjectByName('CatSeat')!.add(cat)
@@ -97,19 +101,33 @@ export class KartView {
       return t
     }
     const coat = picture(look.coat, 1), eyes = picture(look.eyes, 0)
+    coat.generateMipmaps = false // smaller copies would mix the many small islands of the coat map: white specks along the seams
+    coat.minFilter = THREE.LinearFilter
     this.visual.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return
       o.castShadow = o.receiveShadow = true
       const m = o.material as THREE.MeshStandardMaterial, wheel = /^Wheel/.test(o.name) || /^Wheel/.test(o.parent?.name ?? '')
       const body = o.name.startsWith('Body') || o.parent?.name === 'Body'
-      if (m.name === 'CatCoat') (o.material = m.clone()).map = coat // every cat is a copy of one model
-      else if (m.name === 'CatEye') (o.material = m.clone()).map = eyes
+      if (m.name === 'CatCoat') {
+        const skin = m.clone() // every cat is a copy of one model
+        skin.map = coat
+        skinUnderFur(skin, furs.parts)
+        o.material = skin
+      }
+      else if (m.name === 'CatEye') {
+        const eye = m.clone()
+        eye.map = eye.emissiveMap = eyes
+        eye.emissive.set(0xffffff)
+        eye.emissiveIntensity = 0.3 // bright eyes, also in the shade
+        o.material = eye
+      }
       else if (m.name === 'K_Paint') o.material = wheel ? lacquer(m, look.kart.hub) : lacquer(m, look.kart.paint, body ? look.kart.stripe : null)
       else if (m.name === 'K_Cream') o.material = lacquer(m, null)
       else if (m.name === 'K_Trim' && body && look.kart.rim) (o.material = m.clone()).color.set(look.kart.rim)
       if (m.name === 'K_Tail' || m.name === 'K_Lamp') m.emissiveIntensity = 0.4 // brighter would bleach the red to pink
       if (m.name === 'CatWhisker') o.castShadow = false
     })
+    this.showFur = furs.dress(cat, look.fur)
     const p = this.part
     // the kart and the cat both have a part called Body
     const catBody = cat.getObjectByName('Head')!.parent!
@@ -182,6 +200,6 @@ export class KartView {
 
 /** One kart for every cat, all sharing the same shapes. */
 export async function loadKarts(looks: CatLook[], tuning: KartTuning, sharpness: number) {
-  const [kart, cat] = await Promise.all([model('models/kart.glb'), model('models/cat.glb')])
-  return new Map(looks.map(look => [look.id, new KartView(kart.clone(true), cat.clone(true), look, tuning, sharpness)]))
+  const [kart, cat, furs] = await Promise.all([model('models/kart.glb'), model('models/cat.glb'), loadFur()])
+  return new Map(looks.map(look => [look.id, new KartView(kart.clone(true), cat.clone(true), look, tuning, sharpness, furs)]))
 }

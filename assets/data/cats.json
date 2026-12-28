@@ -17,7 +17,7 @@
     "rim": null
    },
    "fur": {
-    "pattern": "textures/cats/masks/pattern_softtabby.png",
+    "pattern": "textures/cats/masks/pattern_softtabby.webp",
     "base": "#928A89",
     "marking": "#7B7574",
     "patch": "#7B7574",
@@ -40,7 +40,7 @@
     "rim": null
    },
    "fur": {
-    "pattern": "textures/cats/masks/pattern_tabby.png",
+    "pattern": "textures/cats/masks/pattern_tabby.webp",
     "base": "#EC9E50",
     "marking": "#A5521B",
     "patch": "#A5521B",
@@ -66,7 +66,7 @@
     "rim": "#FFF1D8"
    },
    "fur": {
-    "pattern": "textures/cats/masks/pattern_points.png",
+    "pattern": "textures/cats/masks/pattern_points.webp",
     "base": "#F8EDDD",
     "marking": "#4E3B32",
     "patch": "#A98C78",
@@ -92,7 +92,7 @@
     "rim": null
    },
    "fur": {
-    "pattern": "textures/cats/masks/pattern_calico.png",
+    "pattern": "textures/cats/masks/pattern_calico.webp",
     "base": "#FBF4EB",
     "marking": "#2C201B",
     "patch": "#EC9C48",

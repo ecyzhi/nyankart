@@ -47,7 +47,7 @@ save('cats.json', {
     id: name.toLowerCase(), name, coat: `textures/cats/coat_${name.toLowerCase()}.webp`, eyes: `textures/cats/eye_${name.toLowerCase()}.webp`, portrait: `ui/face_${name.toLowerCase()}.png`,
     skill: karts[name].skill, lane: karts[name].lane, mapColor: hex(karts[name].map),
     kart: { paint: hex(karts[name].paint), stripe: hex(karts[name].stripe), hub: hex(karts[name].hub), rim: hex(karts[name].rim) },
-    fur: { pattern: `textures/cats/masks/pattern_${l.pattern.toLowerCase()}.png`, base: hex(l.base), marking: hex(l.marking), patch: hex(l.patch), white: hex(l.white) },
+    fur: { pattern: `textures/cats/masks/pattern_${l.pattern.toLowerCase()}.webp`, base: hex(l.base), marking: hex(l.marking), patch: hex(l.patch), white: hex(l.white) },
   })),
 })
 
