@@ -1,0 +1,316 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { RaceGuest } from '../src/net/guest.ts'
+import { type CatEntry, RaceHost } from '../src/net/host.ts'
+import { LoopbackNetwork } from '../src/net/loopback.ts'
+import { decodeInputs, decodeSnapshot, encodeInputs, encodeSnapshot, type Standing } from '../src/net/protocol.ts'
+import { createKart, STEP } from '../src/sim/kart.ts'
+import type { RaceEvent } from '../src/sim/race.ts'
+import type { KartInput } from '../src/sim/types.ts'
+import { json, loadCourse } from './setup.ts'
+
+const course = await loadCourse()
+const cats: CatEntry[] = json('data/cats.json').cats
+const IDLE: KartInput = { gas: 0, steer: 0, drift: false }
+
+test('binary protocol round-trips redundant inputs and snapshots accurately', () => {
+  const packed = encodeInputs(42, [
+    { gas: 1, steer: -0.5, drift: true },
+    { gas: 2.5, steer: -9, drift: false, reset: true },
+  ])
+  const unpacked = decodeInputs(packed)!
+  assert.equal(unpacked.latestTick, 42)
+  assert.equal(unpacked.inputs.length, 2)
+  assert.ok(Math.abs(unpacked.inputs[0].gas - 1) < 1e-4)
+  assert.ok(Math.abs(unpacked.inputs[0].steer - -0.5) < 1e-4)
+  assert.equal(unpacked.inputs[0].drift, true)
+  assert.equal(unpacked.inputs[0].reset, false)
+  // Clamping happens on encode so spoofed magnitudes never reach the wire.
+  assert.equal(unpacked.inputs[1].gas, 1)
+  assert.equal(unpacked.inputs[1].steer, -1)
+  assert.equal(unpacked.inputs[1].reset, true)
+
+  const owner = createKart(12.5, -34.25, 1.23, course.tuning)
+  owner.speed = 18.4
+  owner.slide = -2.1
+  owner.driftSide = -1
+  owner.driftTime = 0.85
+  owner.boostTime = 0.4
+  const snapBytes = encodeSnapshot({
+    serverTick: 180,
+    lastAckTick: 178,
+    countdownTicks: 0,
+    dnfTicks: 600,
+    myIndex: 1,
+    owner,
+    racers: [
+      {
+        x: 1, y: 0.74, z: 2, heading: 0.5, speed: 20, slide: -1.5, steer: 0.6, turnRate: 45, driftSide: 1,
+        grounded: true, bot: false, finished: false, offTrack: false, missed: false, wrongWay: false,
+        boostTime: 0.9, bounce: 0.5, groundPitch: 4, groundRoll: -3, lap: 2, nextGate: 5, place: 1, raceTime: 31.25,
+      },
+    ],
+  })
+  const back = decodeSnapshot(snapBytes)!
+  assert.equal(back.serverTick, 180)
+  assert.equal(back.lastAckTick, 178)
+  assert.equal(back.dnfTicks, 600)
+  assert.equal(back.myIndex, 1)
+  assert.ok(Math.abs(back.owner.x - owner.x) < 1e-4)
+  assert.ok(Math.abs(back.owner.speed - owner.speed) < 1e-4)
+  assert.equal(back.owner.driftSide, -1)
+  assert.equal(back.racers.length, 1)
+  assert.equal(back.racers[0].lap, 2)
+  assert.equal(back.racers[0].nextGate, 5)
+  assert.ok(Math.abs(back.racers[0].boostTime - 0.9) < 0.02)
+})
+
+test('lobby enforces unique cat picks and rejects a seventh player', () => {
+  const net = new LoopbackNetwork('CATS01', 11)
+  const host = new RaceHost(net.host, cats, 'Alice', 'grey', 'living', 'normal', 2)
+  const guests: RaceGuest[] = []
+  let rejected = ''
+
+  for (let i = 1; i <= 6; i++) {
+    const g = new RaceGuest(net.connect(`p${i}`, { latencyMs: 10, jitterMs: 0, lossRate: 0 }), `P${i}`, 'grey', `tok-${i}`, {
+      onError: msg => { rejected = msg },
+    })
+    guests.push(g)
+  }
+  net.flush(100)
+
+  // First 5 guests join alongside the host (6 total); the 6th guest is rejected.
+  assert.equal(host.lobby.players.length, 6)
+  assert.equal(new Set(host.lobby.players.map(p => p.cat)).size, 6, 'every cat in the lobby must be unique')
+  assert.match(rejected, /full/i)
+
+  // Attempting to steal the host's cat is ignored.
+  const p1Before = host.lobby.players[1].cat
+  guests[0].pickCat('grey')
+  net.flush(200)
+  assert.equal(host.lobby.players[1].cat, p1Before)
+  host.close()
+})
+
+test('players can change their name in the lobby before pressing ready', () => {
+  const net = new LoopbackNetwork('NAME01', 21)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0)
+  const guest = new RaceGuest(net.connect('g1', { latencyMs: 10, jitterMs: 0, lossRate: 0 }), 'Cat 2', 'ginger', 'tok-name')
+  net.flush(100)
+
+  // Before pressing ready, both host and guest can rename themselves.
+  host.renameHost('Captain Whiskers')
+  guest.rename('Mochi')
+  net.flush(200)
+  assert.equal(host.lobby.players[0].name, 'Captain Whiskers')
+  assert.equal(host.lobby.players[1].name, 'Mochi')
+  assert.equal(guest.lobby?.players[1].name, 'Mochi')
+
+  // Once the guest presses ready, name changes are ignored until they un-ready.
+  guest.setReady(true)
+  net.flush(260)
+  guest.rename('LockedName')
+  net.flush(320)
+  assert.equal(host.lobby.players[1].name, 'Mochi', 'cannot rename while ready')
+
+  guest.setReady(false)
+  net.flush(380)
+  guest.rename('Mochi II')
+  net.flush(440)
+  assert.equal(host.lobby.players[1].name, 'Mochi II', 'can rename again after un-readying')
+  host.close()
+})
+
+test('prediction, reconciliation, and interpolation stay synced under 120 ms RTT and 5% packet loss', () => {
+  const net = new LoopbackNetwork('SYNC01', 77)
+  let started = false
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'normal', 2, {
+    onStart: () => { started = true },
+  })
+  const guestEvents: RaceEvent[] = []
+  const guest = new RaceGuest(
+    net.connect('g1', { latencyMs: 55, jitterMs: 15, lossRate: 0.05 }),
+    'Friend', 'ginger', 'tok-friend',
+    {
+      onLoad: (raceId) => guest.notifyLoaded(raceId, course),
+      onEvents: ev => guestEvents.push(...ev),
+    },
+  )
+
+  let nowMs = 0
+  const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(200)
+  assert.equal(host.lobby.players.length, 2)
+
+  // Ready barrier: race must not launch until both host and guest have loaded the track.
+  host.beginLoad(42)
+  assert.equal(started, false)
+  host.setHostCourse(course)
+  assert.equal(started, false, 'waiting for guest asset load')
+  advance(300)
+  assert.equal(started, true, 'launches once guest reports loaded')
+  assert.equal(guest.racing, true)
+
+  // Distinct grid slots with safe spacing.
+  const live = host.currentRace!
+  assert.equal(live.racers.length, 4)
+  for (let i = 0; i < live.racers.length; i++) {
+    for (let j = i + 1; j < live.racers.length; j++) {
+      assert.ok(Math.hypot(live.racers[i].kart.x - live.racers[j].kart.x, live.racers[i].kart.z - live.racers[j].kart.z) > 2.9)
+    }
+  }
+
+  // Drive 6 seconds under 125 ms RTT + jitter + 5% packet loss, then brake to a stop and verify convergence.
+  const stepMs = STEP * 1000
+  let maxGap = 0, peakSpeed = 0
+  let lastGuestPoses = guest.frame(STEP, IDLE, nowMs)
+  for (let t = 0; t < 8 * 60; t++) {
+    const drive = t > 200 && t < 380
+    const hostInput: KartInput = drive ? { gas: 1, steer: 0, drift: false } : IDLE
+    const guestInput: KartInput = drive ? { gas: 1, steer: t > 280 && t < 320 ? 0.35 : 0, drift: t > 285 && t < 315 } : IDLE
+    host.stepTick(hostInput)
+    lastGuestPoses = guest.frame(STEP, guestInput, nowMs)
+    advance(stepMs)
+
+    const auth = live.racers[guest.myIndex].kart
+    peakSpeed = Math.max(peakSpeed, auth.speed)
+    if (t > 240 && guest.ownerKart) {
+      const dist = Math.hypot(guest.ownerKart.x - auth.x, guest.ownerKart.z - auth.z)
+      maxGap = Math.max(maxGap, dist)
+    }
+  }
+
+  const finalAuth = live.racers[guest.myIndex].kart
+  const finalGap = Math.hypot(guest.ownerKart!.x - finalAuth.x, guest.ownerKart!.z - finalAuth.z)
+  assert.ok(guestEvents.some(e => e.type === 'go'), 'guest received reliable Go event')
+  assert.ok(peakSpeed > 18, `guest kart accelerated on host (peak ${peakSpeed.toFixed(1)} m/s)`)
+  assert.ok(maxGap < 6.0, `predicted kart stayed bounded during lead (max gap ${maxGap.toFixed(2)} m)`)
+  assert.ok(finalGap < 0.25, `reconciled kart converged with host after coasting (final gap ${finalGap.toFixed(3)} m)`)
+  for (const k of lastGuestPoses) {
+    assert.ok(Number.isFinite(k.x) && Number.isFinite(k.z) && Number.isFinite(k.heading), 'all rendered poses finite')
+  }
+  host.close()
+})
+
+test('networked reset teleports kart back to last checkpoint and snaps guest camera', () => {
+  const net = new LoopbackNetwork('RST01', 99)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0)
+  let resetEvent = false
+  const guest = new RaceGuest(net.connect('g1', { latencyMs: 25, jitterMs: 5, lossRate: 0 }), 'Friend', 'ragdoll', 'tok-r', {
+    onLoad: id => guest.notifyLoaded(id, course),
+    onEvents: evs => { if (evs.some(e => e.type === 'reset' && e.racer === guest.myIndex)) resetEvent = true },
+  })
+
+  let nowMs = 0
+  const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(100)
+  host.beginLoad(7)
+  host.setHostCourse(course)
+  advance(200)
+
+  const stepMs = STEP * 1000
+  // Drive past start line so respawn is established and kart moves >5 m away.
+  for (let t = 0; t < 6 * 60; t++) {
+    host.stepTick(IDLE)
+    guest.frame(STEP, { gas: 1, steer: 0, drift: false }, nowMs)
+    advance(stepMs)
+  }
+  const auth = host.currentRace!.racers[guest.myIndex]
+  const beforeReset = { x: auth.kart.x, z: auth.kart.z }
+  assert.ok(Math.hypot(beforeReset.x - auth.respawn.x, beforeReset.z - auth.respawn.z) > 4)
+
+  // Press reset once and tick for 0.5 s.
+  guest.cameraSnapPending = false
+  for (let t = 0; t < 30; t++) {
+    host.stepTick(IDLE)
+    guest.frame(STEP, { gas: 0, steer: 0, drift: false, reset: t === 0 }, nowMs)
+    advance(stepMs)
+  }
+  assert.equal(resetEvent, true, 'host emitted reset event for guest')
+  assert.ok(Math.hypot(auth.kart.x - auth.respawn.x, auth.kart.z - auth.respawn.z) < 0.2, 'kart moved back to checkpoint')
+  assert.equal(guest.cameraSnapPending, true, 'guest snapped camera instead of smoothing across the room')
+  host.close()
+})
+
+test('mid-race disconnect hands kart to a bot and matching token reclaims control', () => {
+  const net = new LoopbackNetwork('DROP01', 123)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0)
+  const guest = new RaceGuest(net.connect('g1', { latencyMs: 20, jitterMs: 0, lossRate: 0 }), 'Friend', 'tuxedo', 'rejoin-secret', {
+    onLoad: id => guest.notifyLoaded(id, course),
+  })
+
+  let nowMs = 0
+  const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(100)
+  host.beginLoad(5)
+  host.setHostCourse(course)
+  advance(150)
+
+  const gIdx = guest.myIndex
+  assert.equal(host.currentRace!.racers[gIdx].bot, false)
+
+  // Abrupt drop during live race -> bot takes over seamlessly.
+  net.sever('g1')
+  advance(50)
+  assert.equal(host.currentRace!.racers[gIdx].bot, true, 'bot takes over disconnected guest kart')
+  assert.equal(host.lobby.players.find(p => !p.host)?.connected, false)
+
+  // Race keeps running while disconnected; bot accelerates once Go! fires.
+  for (let t = 0; t < 5 * 60; t++) {
+    host.stepTick(IDLE)
+    advance(STEP * 1000)
+  }
+  assert.ok(host.currentRace!.racers[gIdx].kart.speed > 10, 'bot kept driving the dropped seat')
+
+  // Guest reconnects with the same token and regains control of their seat.
+  const rejoined = new RaceGuest(net.connect('g1-rejoin', { latencyMs: 20, jitterMs: 0, lossRate: 0 }), 'Friend', 'tuxedo', 'rejoin-secret', {
+    onLoad: id => rejoined.notifyLoaded(id, course),
+  })
+  advance(200)
+  assert.equal(host.currentRace!.racers[gIdx].bot, false, 'human reclaimed control on reconnect')
+  assert.equal(rejoined.myIndex, gIdx)
+  assert.equal(rejoined.racing, true)
+  host.close()
+})
+
+test('DNF timer finishes a multi-human race cleanly after the leader crosses', () => {
+  const net = new LoopbackNetwork('DNF01', 303)
+  let hostStandings: Standing[] | null = null
+  let guestStandings: Standing[] | null = null
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0, {
+    onResults: s => { hostStandings = s },
+  })
+  const guest = new RaceGuest(net.connect('g1', { latencyMs: 15, jitterMs: 0, lossRate: 0 }), 'Friend', 'snow', 'tok-dnf', {
+    onLoad: id => guest.notifyLoaded(id, course),
+    onResults: s => { guestStandings = s },
+  })
+
+  let nowMs = 0
+  const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(100)
+  host.beginLoad(9)
+  host.setHostCourse(course)
+  advance(150)
+
+  // Let host finish while guest stays parked; DNF countdown should end the race after 25 s.
+  const live = host.currentRace!
+  live.countdown = 0
+  live.racers[host.myIndex].finished = true
+  live.racers[host.myIndex].bot = true
+  live.racers[host.myIndex].finishTime = 90
+  live.racers[host.myIndex].place = 1
+
+  for (let t = 0; t < 27 * 60 && !hostStandings; t++) {
+    host.stepTick(IDLE)
+    guest.frame(STEP, IDLE, nowMs)
+    advance(STEP * 1000)
+  }
+  advance(100)
+
+  assert.ok(hostStandings, 'host reached results via DNF timer')
+  assert.ok(guestStandings, 'guest received results standings')
+  assert.equal(host.lobby.phase, 'results')
+  assert.equal((hostStandings as Standing[])[0].finished, true)
+  assert.equal((hostStandings as Standing[])[1].finished, false)
+  host.close()
+})

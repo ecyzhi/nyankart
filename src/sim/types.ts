@@ -1,7 +1,7 @@
 export interface Vec3 { x: number; y: number; z: number }
 
 /** What a driver asks for in one step. This is all a player will need to send to a server. */
-export interface KartInput { gas: number; steer: number; drift: boolean }
+export interface KartInput { gas: number; steer: number; drift: boolean; reset?: boolean }
 
 /** Everything that changes about a kart while it drives. Plain data, so it can be copied, compared and sent. */
 export interface KartState {

@@ -1,4 +1,4 @@
-import type { Racer } from '../sim/race.ts'
+import type { KartState } from '../sim/types.ts'
 import { el } from './ui.ts'
 
 const COUNT = 120, WIDE = 120, HIGH = 22
@@ -26,7 +26,7 @@ export class Stats {
   }
 
   /** `ms` is the time between frames, `work` how long the game itself needed for this one. */
-  update(on: boolean, ms: number, work: number, picture: { width: number; height: number; quality: string; triangles: number; calls: number }, me: Racer) {
+  update(on: boolean, ms: number, work: number, picture: { width: number; height: number; quality: string; triangles: number; calls: number }, me: { kart: KartState }) {
     el('stats').hidden = !on
     this.frames[this.at] = ms
     this.at = (this.at + 1) % COUNT

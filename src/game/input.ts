@@ -17,6 +17,8 @@ export class Controls {
 
   constructor(view: HTMLElement) {
     addEventListener('keydown', e => {
+      if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox' && e.target.type !== 'range') return
+      if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return
       if (!GAME_KEYS.has(e.code) || e.ctrlKey || e.metaKey || e.altKey) return
       if (this.driving || e.code === 'F3') e.preventDefault() // the space bar and arrows would scroll the page
       if (!e.repeat) this.pressed.add(e.code)

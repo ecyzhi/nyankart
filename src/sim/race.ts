@@ -11,8 +11,12 @@ export interface Racer {
   kart: KartState
   /** Drove past its next checkpoint without going through it. */
   missed: boolean
-  /** Drives itself: a rival, or a player who has finished. */
+  /** Drives itself: a rival, a disconnected player, or a player who has finished. */
   bot: boolean
+  /** True for a player-owned seat, even after finishing or temporary bot takeover. */
+  human: boolean
+  /** Seconds before another manual reset is allowed. */
+  resetCooldown: number
   /** How far right of the middle a bot likes to drive, metres. */
   lane: number; laneNow: number
   skill: number; pace: number
@@ -27,7 +31,7 @@ export interface Racer {
   respawn: Place
 }
 
-export interface Entry { cat: string; skill: number; lane: number; bot: boolean }
+export interface Entry { cat: string; skill: number; lane: number; bot: boolean; human?: boolean; slot?: number }
 
 export interface Race {
   /** 'free' is driving around without laps. */
@@ -41,7 +45,7 @@ export interface Race {
 
 export type RaceEvent =
   | { type: 'beep' } | { type: 'go' }
-  | { type: 'gate' | 'finish'; racer: number }
+  | { type: 'gate' | 'finish' | 'reset'; racer: number }
   | { type: 'lap'; racer: number; time: number }
   | { type: 'bump'; racers: [number, number]; strength: number }
 
@@ -57,14 +61,16 @@ function random(race: Race, low: number, high: number) {
 
 const kartAt = (p: Place, tuning: KartTuning) => createKart(p.x, p.z, p.heading, tuning)
 
-/** Racer 0 starts at the back of the grid; it is the player in a single-player race. */
+/** Racer 0 starts at the back of the grid by default; entries may pass explicit grid slots for multiplayer. */
 export function createRace(course: Course, entries: Entry[], mode: Race['mode'], level: RivalLevel, seed: number): Race {
   const { track, tuning } = course
   const race: Race = { mode, level, countdown: mode === 'race' ? 3 : 0, racers: [], seed: (Math.abs(Math.trunc(seed)) % 2147483646) + 1 }
   race.racers = entries.map((e, i) => {
-    const place = entries.length === 1 ? startPlace(track) : gridPlace(track, (i + entries.length - 1) % entries.length)
+    const slot = e.slot ?? (i + entries.length - 1) % entries.length
+    const place = entries.length === 1 ? startPlace(track) : gridPlace(track, slot)
     return {
-      ...e, kart: kartAt(place, tuning), laneNow: e.lane, pace: 1, stuckTime: 0, reverseTime: 0, lostTime: 0, tries: 0, burstWait: random(race, 5, 12),
+      cat: e.cat, skill: e.skill, lane: e.lane, bot: e.bot, human: e.human ?? !e.bot, resetCooldown: 0,
+      kart: kartAt(place, tuning), laneNow: e.lane, pace: 1, stuckTime: 0, reverseTime: 0, lostTime: 0, tries: 0, burstWait: random(race, 5, 12),
       trackIndex: 4, missed: false, offTrack: false, wrongWayTime: 0, nextGate: 0, gatesPassed: 0, progress: 0, place: i + 1,
       lap: 0, lapTime: 0, raceTime: 0, lastLap: 0, bestLap: 0, finished: false, finishTime: 0, respawn: place,
     }
@@ -84,10 +90,19 @@ export function stepRace(race: Race, inputs: (KartInput | undefined)[], course: 
     race.countdown = left <= 1e-9 ? 0 : left
   }
   const going = race.countdown <= 0
+  const hasHumans = race.racers.some(r => r.human)
   race.racers.forEach((r, i) => {
-    if (i > 0 && r.bot) setPace(race, r, course.tuning)
-    const input = !going ? IDLE : r.bot ? think(race, r, course) : (inputs[i] ?? IDLE)
-    stepKart(r.kart, input, course.tuning, course.world, r.pace)
+    if (r.resetCooldown > 0) r.resetCooldown = Math.max(0, r.resetCooldown - STEP)
+    if (r.bot && (hasHumans ? !r.human : i > 0)) setPace(race, r, hasHumans, course.tuning)
+    const raw = inputs[i]
+    if (going && !r.bot && !r.finished && raw?.reset && r.resetCooldown <= 0) {
+      putBack(race, i, course)
+      r.resetCooldown = 1.2
+      events.push({ type: 'reset', racer: i })
+    } else {
+      const input = !going ? IDLE : r.bot ? think(race, r, course) : (raw ?? IDLE)
+      stepKart(r.kart, input, course.tuning, course.world, r.pace)
+    }
     follow(r, course)
     if (going && race.mode === 'race' && !r.finished) count(r, i, course, events)
     if (r.kart.y < -5) putBack(race, i, course)
@@ -146,9 +161,21 @@ function count(r: Racer, i: number, { track }: Course, events: RaceEvent[]) {
   r.nextGate = (r.nextGate + 1) % track.gates.length
 }
 
-/** Rivals far ahead of the player ease off, those far behind try harder. */
-function setPace(race: Race, r: Racer, { rivals }: KartTuning) {
-  const gap = r.progress - race.racers[0].progress
+/** Leading human progress for bot rubber-banding; ignores already-finished drivers unless all humans have finished. */
+function leadProgress(race: Race) {
+  let best = -Infinity, any = -Infinity
+  for (const r of race.racers) {
+    if (!r.human) continue
+    if (r.progress > any) any = r.progress
+    if (!r.finished && r.progress > best) best = r.progress
+  }
+  return best > -Infinity ? best : any
+}
+
+/** Rivals far ahead of the leading human ease off, those far behind try harder. */
+function setPace(race: Race, r: Racer, hasHumans: boolean, { rivals }: KartTuning) {
+  const lead = hasHumans ? leadProgress(race) : race.racers[0].progress
+  const gap = r.progress - lead
   r.pace = approach(r.pace, rivals.paceByLevel[race.level] * r.skill * clamp(1 - gap * rivals.rubberBandPerMetre, ...rivals.rubberBandRange), STEP, 1.5)
 }
 

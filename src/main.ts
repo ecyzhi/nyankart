@@ -2,25 +2,62 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { ChaseCamera } from './game/camera.ts'
 import { bytes, json } from './game/files.ts'
+import { catGlow } from './game/fur.ts'
 import { Gates } from './game/gates.ts'
 import { Controls } from './game/input.ts'
-import { catGlow } from './game/fur.ts'
 import { type CatLook, loadKarts } from './game/kartView.ts'
 import { loadRooms } from './game/room.ts'
 import { Sound } from './game/sound.ts'
 import { Stats } from './game/stats.ts'
 import { loadRecords, loadSettings, saveRecords, saveSettings, type Settings } from './game/store.ts'
-import { el, UI } from './game/ui.ts'
+import { el, type HudState, UI } from './game/ui.ts'
+import { RaceGuest } from './net/guest.ts'
+import { RaceHost } from './net/host.ts'
+import { cleanRoomCode, connectPeerGuest, createPeerHost } from './net/peer.ts'
+import type { RaceSlotInfo, Standing } from './net/protocol.ts'
+import { HostTicker } from './net/ticker.ts'
 import { buildCourse } from './sim/course.ts'
 import { readParts } from './sim/glb.ts'
 import { STEP } from './sim/kart.ts'
-import { lerp } from './sim/math.ts'
-import { type Course, createRace, type Entry, putBack, type Race, stepRace } from './sim/race.ts'
+import { clamp, lerp } from './sim/math.ts'
+import { type Course, createRace, type Entry, putBack, type Race, type RaceEvent, stepRace } from './sim/race.ts'
 import type { KartInput, KartState, KartTuning, TrackPlan } from './sim/types.ts'
 
-const options = new URLSearchParams(location.search) // ?auto lets the player's cat drive itself, for trying things out
+const options = new URLSearchParams(location.search) // ?auto lets the player's cat drive itself; ?room=CODE joins a friend
 const IDLE: KartInput = { gas: 0, steer: 0, drift: false }
 const QUALITY = { low: { shadow: 1024, pixels: 0.75 }, medium: { shadow: 2048, pixels: 1 }, high: { shadow: 4096, pixels: 1.5 } }
+
+function sessionToken(): string {
+  try {
+    let token = sessionStorage.getItem('nyankart.token')
+    if (!token) {
+      token = Math.random().toString(36).slice(2) + Date.now().toString(36)
+      sessionStorage.setItem('nyankart.token', token)
+    }
+    return token
+  } catch {
+    return Math.random().toString(36).slice(2)
+  }
+}
+
+type OnlineSession =
+  | {
+    role: 'host'
+    host: RaceHost
+    ticker: HostTicker
+    before: KartState[]
+    lastInputs: KartInput[]
+    clock: number
+    lastStepAt: number
+    loadTimer: number | null
+    pendingReset: boolean
+  }
+  | {
+    role: 'guest'
+    guest: RaceGuest
+    myLastLap: number
+    pendingReset: boolean
+  }
 
 async function main() {
   const canvas = el<HTMLCanvasElement>('view')
@@ -47,6 +84,7 @@ async function main() {
   const keepRecords = () => { if (!options.has('auto')) saveRecords(track.id, records) } // a cat driving itself sets no records
   settings.cat = options.get('cat') ?? settings.cat
   settings.track = options.get('track') ?? settings.track
+
   // --- the track -------------------------------------------------------------------------------------------
   const courses = new Map<string, Course>()
   let track = tracks.find(t => t.id === settings.track) ?? tracks[0], course: Course, records = loadRecords(track.id)
@@ -89,13 +127,14 @@ async function main() {
   apply(settings)
   addEventListener('resize', resize)
 
-  // --- the race -------------------------------------------------------------------------------------------
+  // --- solo & online race state ----------------------------------------------------------------------------
   let race: Race, before: KartState[] = [], inputs: KartInput[] = [], clock = 0, driveTime = 0, note = '', noteTime = 0
+  let session: OnlineSession | null = null
   const say = (words: string, seconds: number) => { note = words; noteTime = seconds }
 
   /** The player gets the chosen cat. The rivals are drawn from the others, so with fewer than five they differ from race to race. */
-  function setUp(mode: Race['mode'], rivals: boolean) {
-    const mine = cats.find(c => c.id === settings.cat)!
+  function setUp(mode: Race['mode'], rivals: boolean, catId = settings.cat) {
+    const mine = cats.find(c => c.id === catId) ?? cats[0]
     const entries: Entry[] = [{ cat: mine.id, skill: mine.skill, lane: 0, bot: options.has('auto') }]
     if (rivals) {
       const others = cats.filter(c => c !== mine).map(c => ({ c, order: Math.random() })).sort((a, b) => a.order - b.order)
@@ -114,7 +153,249 @@ async function main() {
     chase.snap()
   }
 
+  function prepareOnlineViews(entries: RaceSlotInfo[], myIndex: number) {
+    for (const [id, v] of views) {
+      v.root.visible = entries.some(e => e.cat === id)
+      v.carry(null, null)
+    }
+    const mine = entries[myIndex]
+    if (mine) views.get(mine.cat)?.carry(glow, room.headlight)
+    chase.snap()
+  }
+
+  function setRoomQuery(code: string | null) {
+    try {
+      const u = new URL(location.href)
+      if (code) u.searchParams.set('room', code)
+      else u.searchParams.delete('room')
+      history.replaceState(null, '', u.toString())
+    } catch { /* file:// or restricted history */ }
+  }
+
+  function leaveOnline(notice = '') {
+    if (session?.role === 'host') {
+      session.ticker.stop()
+      if (session.loadTimer !== null) clearTimeout(session.loadTimer)
+      session.host.close()
+    } else if (session?.role === 'guest') {
+      session.guest.close()
+    }
+    session = null
+    el('busy').hidden = true
+    ui.setPauseOnline(false)
+    setRoomQuery(null)
+    if (notice) {
+      setUp('free', false)
+      ui.setMultiStatus(notice)
+      go('multi-screen')
+    } else {
+      toMenu()
+    }
+  }
+
+  function handleOnlineEvents(events: RaceEvent[], myIndex: number, getNextGate: () => number, getLap: () => number, onLap?: (time: number) => void) {
+    for (const e of events) {
+      if (e.type === 'beep') sound.play('race_beep')
+      else if (e.type === 'go') { sound.play('race_go'); say('Go!', 1.3) }
+      else if (e.type === 'bump') { if (e.racers.includes(myIndex)) sound.play('race_bump', Math.min(1, e.strength / 5)) }
+      else if (e.racer !== myIndex) continue
+      else if (e.type === 'reset') chase.snap()
+      else if (e.type === 'gate') { if (getNextGate() !== 1) sound.play('race_gate') }
+      else if (e.type === 'lap') {
+        onLap?.(e.time)
+        if (getLap() <= track.laps) {
+          sound.play('race_lap')
+          say(getLap() === track.laps ? 'Last lap!' : 'Next lap', 2.2)
+        }
+      } else if (e.type === 'finish') {
+        sound.play('race_win')
+        say('Finished!', 2.2)
+      }
+    }
+  }
+
+  async function ensureTrack(trackId: string) {
+    const next = tracks.find(t => t.id === trackId)
+    if (!next || next === track) return
+    el('busy').hidden = false
+    await new Promise(done => setTimeout(done, 25))
+    try {
+      await useTrack(next)
+      ui.useTrack(next)
+    } finally {
+      el('busy').hidden = true
+    }
+  }
+
+  /** Steps the host's authoritative 60 Hz race; called from both rAF (foreground) and the Web Worker (background tabs). */
+  function stepHost() {
+    if (session?.role !== 'host') return
+    const h = session.host
+    if (h.lobby.phase !== 'racing' || !h.currentRace) return
+    const now = performance.now()
+    const elapsed = Math.min(0.1, Math.max(0, (now - session.lastStepAt) / 1000))
+    session.lastStepAt = now
+    session.clock += elapsed
+    let ran = 0
+    while (session.clock >= STEP && ran < 6 && h.lobby.phase === 'racing') {
+      session.clock -= STEP
+      ran++
+      const r = h.currentRace!
+      session.before = r.racers.map(x => ({ ...x.kart }))
+      const localDrive: KartInput = ui.screen === 'drive' && !options.has('auto')
+        ? { ...controls.drive(), reset: session.pendingReset }
+        : IDLE
+      session.pendingReset = false
+      session.lastInputs = r.racers.map((x, i) => (i === h.myIndex ? localDrive : { gas: x.kart.speed > 0.5 ? 1 : 0, steer: x.kart.steer, drift: x.kart.driftSide !== 0 }))
+      h.stepTick(localDrive)
+      if (h.currentRace) {
+        h.currentRace.racers.forEach((x, i) => {
+          if (session?.role === 'host' && Math.hypot(x.kart.x - session.before[i].x, x.kart.z - session.before[i].z) > 2) {
+            session.before[i] = { ...x.kart }
+          }
+        })
+      }
+    }
+    if (session.clock > STEP * 2) session.clock = 0
+  }
+
+  async function hostRoom(rawName: string) {
+    if (session) return
+    const playerName = rawName.trim().slice(0, 16) || cats.find(c => c.id === settings.cat)?.name || 'Host'
+    ui.setMultiStatus('Opening room…', true)
+    try {
+      const transport = await createPeerHost()
+      const ticker = new HostTicker()
+      const host = new RaceHost(
+        transport, cats, playerName, settings.cat, track.id, settings.rivals, Number(settings.rivalCount) || 5,
+        {
+          onLobby: lobby => {
+            ui.showLobby(lobby, 'host', true)
+            if (lobby.phase === 'lobby') {
+              const myCat = lobby.players[0]?.cat ?? settings.cat
+              if (race.racers[0]?.cat !== myCat) setUp('free', false, myCat)
+            }
+          },
+          onLoad: (trackId, _level, entries, _seed, hostIndex) => {
+            el('busy').hidden = false
+            void ensureTrack(trackId).then(() => {
+              if (session?.role !== 'host') return
+              prepareOnlineViews(entries, hostIndex)
+              host.setHostCourse(course)
+              session.loadTimer = setTimeout(() => host.forceLaunch(), 15000) as unknown as number
+            })
+          },
+          onStart: (liveRace, hostIndex) => {
+            if (session?.role !== 'host') return
+            if (session.loadTimer !== null) { clearTimeout(session.loadTimer); session.loadTimer = null }
+            el('busy').hidden = true
+            session.before = liveRace.racers.map(r => ({ ...r.kart }))
+            session.lastInputs = liveRace.racers.map(() => IDLE)
+            session.clock = 0
+            session.lastStepAt = performance.now()
+            session.pendingReset = false
+            driveTime = noteTime = 0
+            prepareOnlineViews(host.raceEntries, hostIndex)
+            ui.setPauseOnline(true)
+            go('drive')
+            sound.play('race_beep')
+            ticker.start(stepHost, 16)
+          },
+          onEvents: events => {
+            const live = host.currentRace
+            if (!live) return
+            handleOnlineEvents(events, host.myIndex, () => live.racers[host.myIndex].nextGate, () => live.racers[host.myIndex].lap)
+          },
+          onDnf: sec => say(`Finish in ${sec}s`, 1.4),
+          onResults: (standings: Standing[]) => {
+            ticker.stop()
+            ui.onlineResults(standings, host.myIndex, true)
+            go('results')
+          },
+        },
+      )
+      session = { role: 'host', host, ticker, before: [], lastInputs: [], clock: 0, lastStepAt: performance.now(), loadTimer: null, pendingReset: false }
+      ui.setMultiStatus('')
+      setRoomQuery(transport.roomCode)
+      ui.showLobby(host.lobby, 'host', true)
+      go('lobby')
+    } catch (err) {
+      ui.setMultiStatus(err instanceof Error ? err.message : 'Could not open room.')
+    }
+  }
+
+  async function joinRoom(rawCode: string, rawName: string) {
+    if (session) return
+    const code = cleanRoomCode(rawCode)
+    if (!code) { ui.setMultiStatus('Enter the 6-letter room code from your friend.'); return }
+    const playerName = rawName.trim().slice(0, 16) || cats.find(c => c.id === settings.cat)?.name || 'Guest'
+    ui.setMultiStatus(`Connecting to ${code}…`, true)
+    try {
+      const transport = await connectPeerGuest(code)
+      const guest = new RaceGuest(transport, playerName, settings.cat, sessionToken(), {
+        onWelcome: (peerId, lobby) => {
+          ui.setMultiStatus('')
+          setRoomQuery(lobby.roomCode)
+          const myCat = lobby.players.find(p => p.id === peerId)?.cat ?? settings.cat
+          setUp('free', false, myCat)
+          ui.showLobby(lobby, peerId, false)
+          go('lobby')
+        },
+        onLobby: lobby => {
+          ui.showLobby(lobby, guest.peerId, false)
+          if (lobby.phase === 'lobby') {
+            const myCat = lobby.players.find(p => p.id === guest.peerId)?.cat
+            if (myCat && race.racers[0]?.cat !== myCat) setUp('free', false, myCat)
+            if (ui.screen === 'results' || ui.screen === 'drive' || ui.screen === 'pause') go('lobby')
+          }
+        },
+        onLoad: (raceId, trackId, _level, entries, myIndex) => {
+          el('busy').hidden = false
+          void ensureTrack(trackId).then(() => {
+            if (session?.role !== 'guest') return
+            session.myLastLap = 0
+            session.pendingReset = false
+            prepareOnlineViews(entries, myIndex)
+            guest.notifyLoaded(raceId, course)
+          })
+        },
+        onStart: (_raceId, myIndex) => {
+          el('busy').hidden = true
+          driveTime = noteTime = 0
+          prepareOnlineViews(guest.entries, myIndex)
+          ui.setPauseOnline(true)
+          go('drive')
+          sound.play('race_beep')
+        },
+        onEvents: events => {
+          handleOnlineEvents(
+            events,
+            guest.myIndex,
+            () => guest.currentSnaps[guest.myIndex]?.nextGate ?? 0,
+            () => guest.currentSnaps[guest.myIndex]?.lap ?? 0,
+            time => { if (session?.role === 'guest') session.myLastLap = time },
+          )
+        },
+        onDnf: sec => say(`Finish in ${sec}s`, 1.4),
+        onResults: standings => {
+          ui.onlineResults(standings, guest.myIndex, false)
+          go('results')
+        },
+        onError: message => leaveOnline(message),
+        onClose: reason => { if (session?.role === 'guest') leaveOnline(reason) },
+      })
+      session = { role: 'guest', guest, myLastLap: 0, pendingReset: false }
+    } catch (err) {
+      ui.setMultiStatus(err instanceof Error ? err.message : 'Could not join room.')
+    }
+  }
+
   function start(mode: Race['mode']) {
+    if (session?.role === 'host') {
+      session.host.beginLoad()
+      return
+    }
+    ui.setPauseOnline(false)
     setUp(mode, mode === 'race' && settings.rivals !== 'none')
     go('drive')
     if (mode === 'race') sound.play('race_beep')
@@ -125,6 +406,7 @@ async function main() {
     controls.release()
   }
   function toMenu() {
+    if (session) { leaveOnline(); return }
     setUp('free', false)
     ui.showRecords(records)
     go('menu')
@@ -133,7 +415,7 @@ async function main() {
     if (ui.settingsOpen) ui.closeSettings()
     else if (ui.screen === 'drive') go('pause')
     else if (ui.screen === 'pause') go('drive')
-    else if ((ui.screen === 'choose' || ui.screen === 'tracks') && !busy) toMenu()
+    else if ((ui.screen === 'choose' || ui.screen === 'tracks' || ui.screen === 'multi-screen') && !busy) toMenu()
   }
   let busy = false
   async function pickTrack(id: string) {
@@ -153,17 +435,75 @@ async function main() {
       el('busy').hidden = true
     }
   }
+
   const ui = new UI(cats, tracks, track, settings, {
-    race: () => start('race'), roam: () => start('free'), restart: () => start(race.mode), choose: () => go('choose'), tracks: () => go('tracks'), pickTrack, resume: () => go('drive'), menu: toMenu, back,
+    race: () => start('race'),
+    roam: () => start('free'),
+    multi: () => { ui.setMultiStatus(''); go('multi-screen') },
+    restart: () => start(race.mode),
+    choose: () => go('choose'),
+    tracks: () => go('tracks'),
+    pickTrack,
+    resume: () => go('drive'),
+    menu: toMenu,
+    back,
     pickCat: id => { settings.cat = id; saveSettings(settings); setUp('free', false) },
     settings: s => { apply(s); saveSettings(s) },
     sound: name => sound.play(name),
+    hostRoom: name => void hostRoom(name),
+    joinRoom: (code, name) => void joinRoom(code, name),
+    lobbyName: name => {
+      if (session?.role === 'host') session.host.renameHost(name)
+      else if (session?.role === 'guest') session.guest.rename(name)
+    },
+    lobbyPickCat: id => {
+      if (session?.role === 'host') session.host.pickHostCat(id)
+      else if (session?.role === 'guest') session.guest.pickCat(id)
+    },
+    lobbyTrack: id => {
+      if (session?.role === 'host') {
+        session.host.setTrack(id)
+        void ensureTrack(id).then(() => {
+          if (session?.role === 'host' && session.host.lobby.phase === 'lobby') setUp('free', false, session.host.lobby.players[0]?.cat)
+        })
+      }
+    },
+    lobbyRivals: (rivals, count) => { if (session?.role === 'host') session.host.setRivals(rivals, count) },
+    lobbyAction: () => {
+      if (session?.role === 'host') session.host.beginLoad()
+      else if (session?.role === 'guest') {
+        const id = session.guest.peerId
+        const me = session.guest.lobby?.players.find(p => p.id === id)
+        session.guest.setReady(!(me?.ready ?? false))
+      }
+    },
+    lobbyLeave: () => leaveOnline(),
+    backToLobby: () => {
+      if (session?.role === 'host') {
+        session.host.returnToLobby()
+        setUp('free', false, session.host.lobby.players[0]?.cat)
+        go('lobby')
+      }
+    },
+    copyInvite: () => {
+      const code = session?.role === 'host' ? session.host.lobby.roomCode : session?.role === 'guest' ? session.guest.lobby?.roomCode : ''
+      if (!code) return
+      const link = `${location.origin}${location.pathname}?room=${code}`
+      void navigator.clipboard?.writeText(link).then(() => {
+        ui.setLobbyCopyText('Link copied!')
+        setTimeout(() => ui.setLobbyCopyText('Copy invite link'), 1800)
+      }).catch(() => {
+        prompt('Copy this invite link:', link)
+      })
+    },
   })
-  const pauseIfDriving = () => { if (ui.screen === 'drive' && !options.has('auto')) go('pause') }
+
+  // Only pause single-player races on blur; an online race must keep running.
+  const pauseIfDriving = () => { if (!session && ui.screen === 'drive' && !options.has('auto')) go('pause') }
   addEventListener('blur', pauseIfDriving)
   document.addEventListener('visibilitychange', () => { if (document.hidden) pauseIfDriving() })
 
-  function tick() {
+  function tickSolo() {
     before = race.racers.map(r => ({ ...r.kart }))
     inputs = race.racers.map((r, i) => (i === 0 && !r.bot ? controls.drive() : { gas: 1, steer: r.kart.steer, drift: false }))
     if (ui.screen === 'results' || ui.screen === 'drive') for (const e of stepRace(race, inputs, course)) {
@@ -179,7 +519,7 @@ async function main() {
           sound.play('race_lap')
           say(record ? 'New best lap!' : race.racers[0].lap === track.laps ? 'Last lap!' : 'Next lap', 2.2)
         }
-      } else {
+      } else if (e.type === 'finish') {
         const time = race.racers[0].finishTime, record = records.bestRace === 0 || time < records.bestRace
         if (record) { records.bestRace = time; keepRecords() }
         sound.play('race_win')
@@ -196,6 +536,17 @@ async function main() {
     groundPitch: lerp(a.groundPitch, b.groundPitch, t), groundRoll: lerp(a.groundRoll, b.groundRoll, t),
   })
 
+  function raceToHud(r: Race, meIndex: number, kart: KartState, netLabel: string): HudState {
+    return {
+      mode: r.mode, countdown: r.countdown, meIndex, kart, netLabel,
+      racers: r.racers.map(x => ({
+        cat: x.cat, x: x.kart.x, z: x.kart.z, place: x.place, lap: x.lap, nextGate: x.nextGate,
+        raceTime: x.raceTime, lastLap: x.lastLap, finished: x.finished, offTrack: x.offTrack,
+        missed: x.missed, wrongWay: x.wrongWayTime > 0.8,
+      })),
+    }
+  }
+
   let last = performance.now()
   function frame(ms: number) {
     const elapsed = ms - last, begun = performance.now()
@@ -209,41 +560,119 @@ async function main() {
       if (pressed.menuStep) ui.moveFocus(pressed.menuStep)
       if (pressed.menuPress) ui.press()
     }
-    const showcase = ui.screen === 'menu' || ui.screen === 'choose' || ui.screen === 'tracks', running = ui.screen !== 'pause'
-    if (pressed.reset && ui.screen === 'drive' && race.countdown <= 0) {
-      putBack(race, 0, course)
-      before[0] = { ...race.racers[0].kart }
-      chase.snap()
-    }
-    if (running) for (clock += dt; clock >= STEP; clock -= STEP) tick()
-    if (ui.screen === 'drive') { driveTime += dt; noteTime -= dt }
 
-    const shown = race.racers.map((r, i) => between(before[i], r.kart, Math.min(1, clock / STEP))), me = race.racers[0]
-    if (running) race.racers.forEach((r, i) => {
-      const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
-      view.showFur(settings.quality !== 'low' && (i === 0 || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
-      view.shade(course.world.groundBelow(shown[i].x, shown[i].y + 0.4, shown[i].z, 9))
-      if (lit && i === 0) sound.play('race_boost')
-    })
-    if (showcase) chase.showcase(shown[0], ui.screen === 'choose', now, dt)
-    else if (running) chase.update(shown[0], pressed.look, dt)
-    gates.update(race.mode === 'race' && race.countdown <= 0 && !me.finished && !showcase ? me.nextGate : null, now, dt)
-    chase.camera.updateMatrixWorld()
-    sound.update(race.racers.map((r, i) => ({ kart: r.kart, gas: Math.abs(inputs[i].gas) })), tuning.topSpeed, chase.camera, showcase || !running)
-    if (ui.screen === 'drive') ui.hud(race, me, tuning, records, noteTime > 0 ? note : '', driveTime)
-    else if (ui.screen === 'results') ui.standings(race)
+    const showcase = ui.screen === 'menu' || ui.screen === 'choose' || ui.screen === 'tracks' || ui.screen === 'multi-screen' || ui.screen === 'lobby'
+    let statsMe: { kart: KartState; place: number; lap: number } = race.racers[0]
+
+    if (session?.role === 'host' && session.host.lobby.phase === 'racing' && session.host.currentRace) {
+      const hs = session
+      if (pressed.reset && ui.screen === 'drive' && (hs.host.currentRace?.countdown ?? 1) <= 0) hs.pendingReset = true
+      stepHost()
+      const live = hs.host.currentRace
+      if (live && hs.host.lobby.phase === 'racing') {
+        if (ui.screen === 'drive') { driveTime += dt; noteTime -= dt }
+        const alpha = clamp(hs.clock / STEP, 0, 1), myIndex = hs.host.myIndex
+        const shown = live.racers.map((r, i) => between(hs.before[i] ?? r.kart, r.kart, alpha))
+        const me = live.racers[myIndex]
+        statsMe = me
+        live.racers.forEach((r, i) => {
+          const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
+          view.showFur(settings.quality !== 'low' && (i === myIndex || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
+          view.shade(course.world.groundBelow(shown[i].x, shown[i].y + 0.4, shown[i].z, 9))
+          if (lit && i === myIndex) sound.play('race_boost')
+        })
+        chase.update(shown[myIndex], pressed.look, dt)
+        gates.update(live.countdown <= 0 && !me.finished ? me.nextGate : null, now, dt)
+        chase.camera.updateMatrixWorld()
+        sound.update(live.racers.map((r, i) => ({ kart: r.kart, gas: Math.abs(hs.lastInputs[i]?.gas ?? 0) })), tuning.topSpeed, chase.camera, false, myIndex)
+        const playersOnline = hs.host.lobby.players.filter(p => p.connected).length
+        const dnfNote = hs.host.dnfSecondsLeft > 0 ? `Finish in ${hs.host.dnfSecondsLeft}s` : ''
+        ui.hud(raceToHud(live, myIndex, shown[myIndex], `Host · ${playersOnline}p`), tuning, records, noteTime > 0 ? note : dnfNote, driveTime)
+      }
+    } else if (session?.role === 'guest' && session.guest.racing) {
+      const gs = session, g = gs.guest
+      if (pressed.reset && ui.screen === 'drive' && g.countdown <= 0) gs.pendingReset = true
+      const driveInput: KartInput = ui.screen === 'drive' ? { ...controls.drive(), reset: gs.pendingReset } : IDLE
+      gs.pendingReset = false
+      if (ui.screen === 'drive') { driveTime += dt; noteTime -= dt }
+      const shown = g.frame(dt, driveInput, now * 1000)
+      const myIndex = g.myIndex, snaps = g.currentSnaps, meSnap = snaps[myIndex]
+      if (g.cameraSnapPending) { chase.snap(); g.cameraSnapPending = false }
+      if (shown.length && meSnap) {
+        statsMe = { kart: shown[myIndex], place: meSnap.place, lap: meSnap.lap }
+        g.entries.forEach((e, i) => {
+          const view = views.get(e.cat), k = shown[i]
+          if (!view || !k) return
+          const { lit } = view.update(k, now, dt)
+          view.showFur(settings.quality !== 'low' && (i === myIndex || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
+          view.shade(course.world.groundBelow(k.x, k.y + 0.4, k.z, 9))
+          if (lit && i === myIndex) sound.play('race_boost')
+        })
+        chase.update(shown[myIndex], pressed.look, dt)
+        gates.update(g.countdown <= 0 && !meSnap.finished ? meSnap.nextGate : null, now, dt)
+        chase.camera.updateMatrixWorld()
+        sound.update(shown.map((k, i) => ({ kart: k, gas: i === myIndex ? Math.abs(driveInput.gas) : k.speed > 0.5 ? 1 : 0 })), tuning.topSpeed, chase.camera, false, myIndex)
+        const hudState: HudState = {
+          mode: 'race', countdown: g.countdown, meIndex: myIndex, kart: shown[myIndex],
+          netLabel: g.rttMs > 0 ? `${Math.round(g.rttMs)} ms` : 'Online',
+          racers: snaps.map((s, i) => ({
+            cat: g.entries[i]?.cat ?? cats[0].id, x: shown[i]?.x ?? s.x, z: shown[i]?.z ?? s.z,
+            place: s.place, lap: s.lap, nextGate: s.nextGate, raceTime: s.raceTime,
+            lastLap: i === myIndex ? gs.myLastLap : 0,
+            finished: s.finished, offTrack: s.offTrack, missed: s.missed, wrongWay: s.wrongWay,
+          })),
+        }
+        const dnfNote = g.dnfSeconds > 0 ? `Finish in ${g.dnfSeconds}s` : ''
+        ui.hud(hudState, tuning, records, noteTime > 0 ? note : dnfNote, driveTime)
+      }
+    } else {
+      const running = ui.screen !== 'pause'
+      if (pressed.reset && ui.screen === 'drive' && race.countdown <= 0) {
+        putBack(race, 0, course)
+        before[0] = { ...race.racers[0].kart }
+        chase.snap()
+      }
+      if (running) for (clock += dt; clock >= STEP; clock -= STEP) tickSolo()
+      if (ui.screen === 'drive') { driveTime += dt; noteTime -= dt }
+
+      const shown = race.racers.map((r, i) => between(before[i], r.kart, Math.min(1, clock / STEP))), me = race.racers[0]
+      statsMe = me
+      if (running) race.racers.forEach((r, i) => {
+        const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
+        view.showFur(settings.quality !== 'low' && (i === 0 || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
+        view.shade(course.world.groundBelow(shown[i].x, shown[i].y + 0.4, shown[i].z, 9))
+        if (lit && i === 0) sound.play('race_boost')
+      })
+      if (showcase) chase.showcase(shown[0], ui.screen === 'choose', now, dt)
+      else if (running) chase.update(shown[0], pressed.look, dt)
+      gates.update(race.mode === 'race' && race.countdown <= 0 && !me.finished && !showcase ? me.nextGate : null, now, dt)
+      chase.camera.updateMatrixWorld()
+      sound.update(race.racers.map((r, i) => ({ kart: r.kart, gas: Math.abs(inputs[i].gas) })), tuning.topSpeed, chase.camera, showcase || !running, 0)
+      if (ui.screen === 'drive') ui.hud(raceToHud(race, 0, shown[0], ''), tuning, records, noteTime > 0 ? note : '', driveTime)
+      else if (ui.screen === 'results' && !session) ui.standings(race, me)
+    }
+
     renderer.render(scene, chase.camera)
     const { triangles, calls } = renderer.info.render
-    stats.update(settings.diagnostics, elapsed, performance.now() - begun, { width: canvas.width, height: canvas.height, quality: settings.quality, triangles, calls }, me)
+    stats.update(settings.diagnostics, elapsed, performance.now() - begun, { width: canvas.width, height: canvas.height, quality: settings.quality, triangles, calls }, statsMe)
   }
 
-  if (import.meta.env.DEV) Object.assign(window, { nyankart: { get race() { return race }, renderer, scene, camera: chase.camera, ui, views } }) // for looking inside while developing
+  if (import.meta.env.DEV) Object.assign(window, { nyankart: { get race() { return session?.role === 'host' ? session.host.currentRace : race }, get session() { return session }, renderer, scene, camera: chase.camera, ui, views } })
   toMenu()
   for (const v of views.values()) v.root.visible = true // so that all their materials are ready before the first race
   chase.showcase(race!.racers[0].kart, false, 0, STEP)
   await renderer.compileAsync(scene, chase.camera)
   toMenu()
   el('loading').hidden = true
+
+  // Auto-join when opened from a friend's invite link (?room=CODE).
+  const inviteCode = cleanRoomCode(options.get('room') ?? '')
+  if (inviteCode) {
+    ui.setJoinCode(inviteCode)
+    go('multi-screen')
+    void joinRoom(inviteCode, settings.playerName)
+  }
+
   last = performance.now()
   renderer.setAnimationLoop(frame)
 }

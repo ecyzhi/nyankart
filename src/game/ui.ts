@@ -1,10 +1,11 @@
+import type { LobbyState, Standing } from '../net/protocol.ts'
 import type { Race, Racer } from '../sim/race.ts'
-import type { KartTuning, TrackPlan } from '../sim/types.ts'
+import type { KartState, KartTuning, RivalLevel, TrackPlan } from '../sim/types.ts'
+import { url } from './files.ts'
 import type { CatLook } from './kartView.ts'
 import { DEFAULTS, type Records, type Settings } from './store.ts'
-import { url } from './files.ts'
 
-export type Screen = 'menu' | 'choose' | 'tracks' | 'drive' | 'pause' | 'results'
+export type Screen = 'menu' | 'choose' | 'tracks' | 'multi-screen' | 'lobby' | 'drive' | 'pause' | 'results'
 export const el = <T extends HTMLElement>(id: string) => {
   const e = document.getElementById(id)
   if (!e) throw new Error(`index.html has no #${id}`)
@@ -47,9 +48,27 @@ export function drawMap(canvas: HTMLCanvasElement, track: TrackPlan, size: numbe
   g.stroke()
 }
 
+export interface HudRacer {
+  cat: string; x: number; z: number
+  place: number; lap: number; nextGate: number; raceTime: number; lastLap: number
+  finished: boolean; offTrack: boolean; missed: boolean; wrongWay: boolean
+}
+
+export interface HudState {
+  mode: 'race' | 'free'
+  countdown: number
+  racers: HudRacer[]
+  meIndex: number
+  kart: KartState
+  netLabel: string
+}
+
 export interface Actions {
-  race(): void; roam(): void; choose(): void; tracks(): void; pickTrack(id: string): void; resume(): void; restart(): void; menu(): void; back(): void
+  race(): void; roam(): void; multi(): void; choose(): void; tracks(): void; pickTrack(id: string): void; resume(): void; restart(): void; menu(): void; back(): void
   pickCat(id: string): void; settings(s: Settings): void; sound(name: 'ui_move' | 'ui_click'): void
+  hostRoom(name: string): void; joinRoom(code: string, name: string): void
+  lobbyName(name: string): void; lobbyPickCat(id: string): void; lobbyTrack(id: string): void; lobbyRivals(rivals: 'none' | RivalLevel, count: number): void
+  lobbyAction(): void; lobbyLeave(): void; backToLobby(): void; copyInvite(): void
 }
 
 /** The menus and the race display. They only show things and pass clicks on; the rules live elsewhere. */
@@ -58,34 +77,75 @@ export class UI {
   settingsOpen = false
   private settings: Settings
   private readonly cats: CatLook[]
+  private readonly tracks: TrackPlan[]
   private track: TrackPlan
   private readonly plate = document.createElement('canvas')
   private readonly dots: HTMLElement[]
   private lastFocus: HTMLElement | null = null
+  private lobbyMyName = ''
   private readonly act: Actions
 
   constructor(cats: CatLook[], tracks: TrackPlan[], track: TrackPlan, settings: Settings, act: Actions) {
     this.act = act
     this.cats = cats
+    this.tracks = tracks
     this.track = track
     this.settings = settings
     const on = (id: string, run: () => void) => el(id).addEventListener('click', run)
-    on('race', act.race); on('roam', act.roam); on('cat', act.choose); on('track', act.tracks); on('track-chosen', act.back); on('again', act.race)
-    on('resume', act.resume); on('restart', act.restart); on('to-menu', act.menu); on('results-menu', act.menu); on('chosen', act.back)
+    on('race', act.race); on('roam', act.roam); on('multi', act.multi); on('cat', act.choose); on('track', act.tracks); on('track-chosen', act.back); on('again', act.race)
+    on('resume', act.resume); on('restart', act.restart); on('to-menu', act.menu); on('results-menu', act.menu); on('results-lobby', act.backToLobby); on('chosen', act.back)
+    on('multi-back', act.back); on('copy-link', act.copyInvite); on('lobby-go', act.lobbyAction); on('lobby-leave', act.lobbyLeave)
+
+    const nameInput = el<HTMLInputElement>('player-name')
+    const lobbyNameInput = el<HTMLInputElement>('lobby-name')
+    const codeInput = el<HTMLInputElement>('join-code')
+    nameInput.value = settings.playerName
+    nameInput.addEventListener('input', () => {
+      this.settings = { ...this.settings, playerName: nameInput.value.trim().slice(0, 16) }
+      act.settings(this.settings)
+    })
+    lobbyNameInput.addEventListener('input', () => {
+      const trimmed = lobbyNameInput.value.trim().slice(0, 16)
+      nameInput.value = trimmed
+      this.settings = { ...this.settings, playerName: trimmed }
+      act.settings(this.settings)
+      if (trimmed) act.lobbyName(trimmed)
+    })
+    lobbyNameInput.addEventListener('blur', () => {
+      if (!lobbyNameInput.value.trim() && this.lobbyMyName) lobbyNameInput.value = this.lobbyMyName
+    })
+    lobbyNameInput.addEventListener('keydown', e => { if (e.key === 'Enter') lobbyNameInput.blur() })
+    on('host-room', () => act.hostRoom(nameInput.value))
+    on('join-room', () => act.joinRoom(codeInput.value, nameInput.value))
+    codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') act.joinRoom(codeInput.value, nameInput.value) })
+
+    const lobbyTrack = el<HTMLSelectElement>('lobby-track')
+    const lobbyRivals = el<HTMLSelectElement>('lobby-rivals')
+    const lobbyCount = el<HTMLSelectElement>('lobby-rival-count')
+    for (const t of tracks) lobbyTrack.append(new Option(t.name, t.id))
+    lobbyTrack.addEventListener('change', () => act.lobbyTrack(lobbyTrack.value))
+    const sendRivals = () => act.lobbyRivals(lobbyRivals.value as 'none' | RivalLevel, Number(lobbyCount.value))
+    lobbyRivals.addEventListener('change', sendRivals)
+    lobbyCount.addEventListener('change', sendRivals)
+
     for (const b of document.querySelectorAll('[data-open=settings]')) b.addEventListener('click', () => this.openSettings())
     on('settings-done', () => this.closeSettings())
-    on('settings-reset', () => { this.settings = { ...DEFAULTS, cat: this.settings.cat, track: this.settings.track }; this.fillSettings(); act.settings(this.settings) })
+    on('settings-reset', () => { this.settings = { ...DEFAULTS, cat: this.settings.cat, track: this.settings.track, playerName: this.settings.playerName }; this.fillSettings(); act.settings(this.settings) })
 
     for (const c of cats) {
-      const b = document.createElement('button'), face = new Image()
-      b.type = 'button'
-      b.className = 'card'
-      b.dataset.cat = c.id
-      face.src = url(c.portrait)
-      face.alt = ''
-      b.append(face, c.name)
-      b.addEventListener('click', () => { act.pickCat(c.id); this.settings.cat = c.id; this.markCat() })
-      el('cards').append(b)
+      const makeCard = (click: () => void, attr: 'cat' | 'lobbyCat') => {
+        const b = document.createElement('button'), face = new Image()
+        b.type = 'button'
+        b.className = 'card'
+        b.dataset[attr] = c.id
+        face.src = url(c.portrait)
+        face.alt = ''
+        b.append(face, c.name)
+        b.addEventListener('click', click)
+        return b
+      }
+      el('cards').append(makeCard(() => { act.pickCat(c.id); this.settings.cat = c.id; this.markCat() }, 'cat'))
+      el('lobby-cats').append(makeCard(() => act.lobbyPickCat(c.id), 'lobbyCat'))
     }
     for (const t of tracks) {
       const b = document.createElement('button'), map = document.createElement('canvas'), words = document.createElement('span')
@@ -110,7 +170,7 @@ export class UI {
     document.addEventListener('keydown', e => {
       const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key], at = document.activeElement
       if (!step || !this.menuOpen) return
-      if (at instanceof HTMLSelectElement || (at instanceof HTMLInputElement && at.type === 'range' && /Left|Right/.test(e.key))) return // these use the arrows themselves
+      if (at instanceof HTMLSelectElement || (at instanceof HTMLInputElement && (at.type === 'text' || (at.type === 'range' && /Left|Right/.test(e.key))))) return
       e.preventDefault()
       this.moveFocus(step)
     })
@@ -119,7 +179,7 @@ export class UI {
     map.append(this.plate)
     this.dots = Array.from({ length: track.grid.slots.length + 1 }, (_, i) => {
       const d = document.createElement('i')
-      d.className = i === 0 ? 'gate' : i === 1 ? 'me' : ''
+      d.className = i === 0 ? 'gate' : ''
       map.append(d)
       return d
     })
@@ -141,17 +201,22 @@ export class UI {
   /** Arrow keys and a gamepad step through whatever menu is open. */
   moveFocus(step: number) {
     const panel = this.settingsOpen ? el('settings') : el(this.screen)
-    const all = [...panel.querySelectorAll<HTMLElement>('button, select, input')], at = all.indexOf(document.activeElement as HTMLElement)
+    const all = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), select, input')].filter(e => e.offsetParent !== null)
+    const at = all.indexOf(document.activeElement as HTMLElement)
     all[at < 0 ? 0 : (at + step + all.length) % all.length]?.focus()
   }
-  press() { if (document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLInputElement) document.activeElement.click() }
+  press() {
+    const at = document.activeElement
+    if (at instanceof HTMLInputElement && at.type === 'text') return
+    if (at instanceof HTMLButtonElement || at instanceof HTMLInputElement) at.click()
+  }
 
   go(screen: Screen) {
     this.screen = screen
-    for (const s of ['menu', 'choose', 'tracks', 'pause', 'results']) show(s, s === screen)
+    for (const s of ['menu', 'choose', 'tracks', 'multi-screen', 'lobby', 'pause', 'results'] as const) show(s, s === screen)
     show('hud', screen === 'drive' || screen === 'pause')
     if (screen === 'drive') (document.activeElement as HTMLElement | null)?.blur()
-    else el(screen).querySelector<HTMLElement>(screen === 'choose' || screen === 'tracks' ? '[aria-pressed=true]' : 'button')?.focus()
+    else el(screen).querySelector<HTMLElement>(screen === 'choose' || screen === 'tracks' ? '[aria-pressed=true]' : 'button:not(:disabled)')?.focus()
   }
 
   openSettings() {
@@ -190,59 +255,170 @@ export class UI {
     text('records', r.bestLap > 0 ? `Best lap ${clock(r.bestLap)}   Best race ${r.bestRace > 0 ? clock(r.bestRace) : '-'}` : 'No best lap yet')
   }
 
-  private look(r: Racer) { return this.cats.find(c => c.id === r.cat)! }
+  setMultiStatus(message: string, busy = false) {
+    const box = el('multi-status')
+    box.hidden = !message
+    box.textContent = message
+    el<HTMLButtonElement>('host-room').disabled = busy
+    el<HTMLButtonElement>('join-room').disabled = busy
+  }
 
-  hud(race: Race, me: Racer, tuning: KartTuning, records: Records, note: string, driveTime: number) {
-    const k = me.kart, racing = race.mode === 'race', boosting = k.boostTime > 0
+  setJoinCode(code: string) { el<HTMLInputElement>('join-code').value = code }
+
+  setLobbyCopyText(label: string) { text('copy-link', label) }
+
+  showLobby(lobby: LobbyState, myId: string, isHost: boolean) {
+    text('lobby-code', lobby.roomCode)
+    const readyCount = lobby.players.filter(p => p.ready).length
+    text('lobby-status', lobby.phase === 'loading' ? 'Loading track for everyone…' : `${lobby.players.length} / 6 cats · ${readyCount} ready`)
+
+    const list = el('lobby-players')
+    list.replaceChildren()
+    for (const p of lobby.players) {
+      const look = this.cats.find(c => c.id === p.cat) ?? this.cats[0]
+      const li = document.createElement('li')
+      const dot = document.createElement('i')
+      dot.style.background = look.mapColor
+      const label = document.createElement('b')
+      const tags = [p.host ? 'host' : '', p.id === myId ? 'you' : ''].filter(Boolean).join(', ')
+      label.textContent = `${p.name} — ${look.name}${tags ? ` (${tags})` : ''}`
+      const state = document.createElement('span')
+      state.textContent = !p.connected ? 'reconnecting…' : p.host ? 'host' : p.ready ? 'ready' : 'waiting'
+      if (p.ready && p.connected) state.className = 'ready'
+      li.append(dot, label, state)
+      list.append(li)
+    }
+
+    const me = lobby.players.find(p => p.id === myId)
+    if (me) this.lobbyMyName = me.name
+    const lobbyNameInput = el<HTMLInputElement>('lobby-name')
+    lobbyNameInput.disabled = lobby.phase !== 'lobby' || (!isHost && !!me?.ready)
+    if (document.activeElement !== lobbyNameInput && me) lobbyNameInput.value = me.name
+
+    const takenByOther = new Set(lobby.players.filter(p => p.id !== myId).map(p => p.cat))
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-lobby-cat]')) {
+      const id = b.dataset.lobbyCat!
+      b.disabled = lobby.phase !== 'lobby' || takenByOther.has(id)
+      b.setAttribute('aria-pressed', String(me?.cat === id))
+    }
+
+    show('lobby-host-opts', isHost)
+    show('lobby-guest-opts', !isHost)
+    if (isHost) {
+      el<HTMLSelectElement>('lobby-track').value = lobby.trackId
+      el<HTMLSelectElement>('lobby-rivals').value = lobby.rivals
+      el<HTMLSelectElement>('lobby-rival-count').value = String(lobby.rivalCount)
+    } else {
+      const tName = this.tracks.find(t => t.id === lobby.trackId)?.name ?? lobby.trackId
+      const bots = lobby.rivals === 'none' || lobby.rivalCount === 0 ? 'no AI rivals' : `up to ${lobby.rivalCount} ${lobby.rivals} AI rivals`
+      text('lobby-guest-opts', `Track: ${tName} · ${bots}`)
+    }
+
+    const goBtn = el<HTMLButtonElement>('lobby-go')
+    if (isHost) {
+      goBtn.textContent = lobby.phase === 'loading' ? 'Starting…' : 'Start race'
+      goBtn.disabled = lobby.phase !== 'lobby'
+      text('lobby-leave', 'Close room')
+    } else {
+      goBtn.textContent = me?.ready ? 'Not ready' : 'Ready'
+      goBtn.disabled = lobby.phase !== 'lobby'
+      text('lobby-leave', 'Leave room')
+    }
+  }
+
+  setPauseOnline(online: boolean) {
+    text('pause-title', online ? 'Online race' : 'Paused')
+    show('pause-note', online)
+    show('restart', !online)
+    text('to-menu', online ? 'Leave room' : 'Main menu')
+  }
+
+  private lookById(catId: string) { return this.cats.find(c => c.id === catId) ?? this.cats[0] }
+
+  hud(state: HudState, tuning: KartTuning, records: Records, note: string, driveTime: number) {
+    const me = state.racers[state.meIndex], k = state.kart, racing = state.mode === 'race', boosting = k.boostTime > 0
+    const online = !!state.netLabel
     text('kmh', ((Math.abs(k.speed) * 3.6) / TOY).toFixed(1))
     el('boost-bar').style.transform = `scaleX(${boosting ? k.boostTime / tuning.drift.maxBoostTime : Math.min(1, (k.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime)})`
     text('boost-text', boosting ? 'BOOST!' : k.driftTime > tuning.drift.chargeTime ? 'let go to boost' : 'drift to charge a boost')
     show('laps', racing)
-    show('place', race.racers.length > 1)
-    text('place', `${PLACES[me.place]} of ${race.racers.length}`)
+    show('place', state.racers.length > 1)
+    show('net-pill', online)
+    if (online) text('net-pill', state.netLabel)
+    text('place', `${PLACES[me.place] ?? `${me.place}th`} of ${state.racers.length}`)
     text('lap', `Lap ${Math.min(Math.max(me.lap, 1), this.track.laps)} / ${this.track.laps}`)
     text('time', clock(me.raceTime))
-    text('best', `Best lap ${records.bestLap > 0 ? clock(records.bestLap) : '-'}`)
+    text('best', online ? 'Online race' : `Best lap ${records.bestLap > 0 ? clock(records.bestLap) : '-'}`)
     text('last', me.lastLap > 0 ? `Last lap ${clock(me.lastLap)}` : '')
     show('keys', this.settings.hints && driveTime < 16)
 
     const { centre: [cx, cz], scalePerMetre } = this.track.map
-    const dot = (d: HTMLElement, on: boolean, x = 0, z = 0, color = '') => {
+    const dot = (d: HTMLElement, on: boolean, x = 0, z = 0, color = '', isMe = false) => {
       d.hidden = !on
+      d.classList.toggle('me', isMe)
       d.style.left = `${50 + (x - cx) * scalePerMetre * 100}%`
       d.style.top = `${50 + (z - cz) * scalePerMetre * 100}%`
       if (color) d.style.background = color
     }
     dot(this.dots[0], racing, ...this.track.gates[me.nextGate])
     for (let i = 0; i < this.dots.length - 1; i++) {
-      const r = race.racers[i]
-      dot(this.dots[i + 1], !!r, r?.kart.x, r?.kart.z, r ? this.look(r).mapColor : '')
+      const r = state.racers[i]
+      dot(this.dots[i + 1], !!r, r?.x, r?.z, r ? this.lookById(r.cat).mapColor : '', i === state.meIndex)
     }
-    text('count', racing && race.countdown > 0 ? String(Math.ceil(race.countdown - 1e-9)) : '')
-    text('note', me.wrongWayTime > 0.8 && racing ? 'Wrong way!' : racing && race.countdown <= 0 && me.offTrack && !me.finished ? 'Follow the white dot on the map' : racing && me.missed ? 'You missed a checkpoint: press R' : note)
+    text('count', racing && state.countdown > 0 ? String(Math.ceil(state.countdown - 1e-9)) : '')
+    text('note', me.wrongWay && racing ? 'Wrong way!' : racing && state.countdown <= 0 && me.offTrack && !me.finished ? 'Follow the white dot on the map' : racing && me.missed ? 'You missed a checkpoint: press R' : note)
   }
 
   results(race: Race, me: Racer, records: Records, record: boolean) {
     const alone = race.racers.length === 1
+    for (const e of document.querySelectorAll<HTMLElement>('.solo-only')) e.hidden = false
+    show('again', true)
+    show('results-lobby', false)
+    text('results-menu', 'Main menu')
     text('results-title', alone ? 'Finished!' : me.place === 1 ? 'You won!' : `${PLACES[me.place]} place`)
     text('results-note', record ? 'New best race!' : 'Well driven')
     text('your-time', clock(me.finishTime))
     text('fastest-lap', clock(me.bestLap))
     text('best-race', clock(records.bestRace))
     text('best-lap', clock(records.bestLap))
-    this.standings(race)
+    this.standings(race, me)
   }
+
   /** Goes on changing after the player's finish, as the rivals come in. */
-  standings(race: Race) {
+  standings(race: Race, me = race.racers[0]) {
     const list = el('standings')
     list.hidden = race.racers.length === 1
     while (list.children.length > race.racers.length) list.lastChild!.remove()
     race.racers.slice().sort((a, b) => a.place - b.place).forEach((r, i) => {
       const row = list.children[i] ?? list.appendChild(Object.assign(document.createElement('li'), { innerHTML: '<i></i><b></b><span></span>' }))
       const [dot, name, when] = row.children as unknown as HTMLElement[]
-      dot.style.background = this.look(r).mapColor
-      name.textContent = this.look(r).name + (r === race.racers[0] ? ' (you)' : '')
+      dot.style.background = this.lookById(r.cat).mapColor
+      name.textContent = this.lookById(r.cat).name + (r === me ? ' (you)' : '')
       when.textContent = r.finished ? clock(r.finishTime) : 'still racing'
+    })
+  }
+
+  onlineResults(standings: Standing[], myIndex: number, isHost: boolean) {
+    const mine = standings.find(s => s.racer === myIndex) ?? standings[0]
+    for (const e of document.querySelectorAll<HTMLElement>('.solo-only')) e.hidden = true
+    show('again', isHost)
+    show('results-lobby', isHost)
+    text('results-menu', isHost ? 'Close room' : 'Leave room')
+    text('results-title', mine.place === 1 ? 'You won!' : `${PLACES[mine.place] ?? `${mine.place}th`} place`)
+    text('results-note', isHost ? 'Start another race or head back to the lobby' : 'Waiting for host…')
+    text('your-time', mine.finished ? clock(mine.finishTime) : 'DNF')
+    text('fastest-lap', mine.bestLap > 0 ? clock(mine.bestLap) : '-')
+
+    const list = el('standings')
+    list.hidden = false
+    while (list.children.length > standings.length) list.lastChild!.remove()
+    standings.forEach((s, i) => {
+      const row = list.children[i] ?? list.appendChild(Object.assign(document.createElement('li'), { innerHTML: '<i></i><b></b><span></span>' }))
+      const [dot, name, when] = row.children as unknown as HTMLElement[]
+      dot.style.background = this.lookById(s.cat).mapColor
+      const suffix = s.racer === myIndex ? ' (you)' : !s.human ? ' (bot)' : ''
+      name.textContent = `${s.name}${suffix}`
+      when.textContent = s.finished ? clock(s.finishTime) : 'DNF'
     })
   }
 }

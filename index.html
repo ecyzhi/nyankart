@@ -11,6 +11,7 @@
 
     <div id="hud" hidden>
       <div id="laps" class="glass"><strong id="place"></strong><b id="lap"></b><strong id="time"></strong><small id="best"></small><small id="last"></small></div>
+      <div id="net-pill" class="glass" hidden></div>
       <div id="map"></div>
       <div id="count" role="status"></div>
       <div id="note" role="status"></div>
@@ -30,6 +31,7 @@
       <div class="list">
         <button type="button" id="race" class="main">Race - 3 laps</button>
         <button type="button" id="roam">Drive around freely</button>
+        <button type="button" id="multi">Play with friends</button>
         <button type="button" id="cat">Choose your cat</button>
         <button type="button" id="track">Track: <span id="track-name"></span></button>
         <button type="button" data-open="settings">Settings</button>
@@ -51,9 +53,47 @@
       <button type="button" id="track-chosen" class="main">Done</button>
     </section>
 
+    <section id="multi-screen" class="side" aria-labelledby="multi-title" hidden>
+      <h2 id="multi-title">Play with friends</h2>
+      <p>Race up to six cats directly browser-to-browser with an invite link.</p>
+      <div class="multi-box list">
+        <label class="field">Your name <input id="player-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
+        <button type="button" id="host-room" class="main">Host a room</button>
+        <div class="join-row">
+          <input id="join-code" type="text" maxlength="8" placeholder="Room code" autocomplete="off" spellcheck="false" />
+          <button type="button" id="join-room">Join</button>
+        </div>
+        <p id="multi-status" class="status" role="status" hidden></p>
+        <button type="button" id="multi-back">Back</button>
+      </div>
+    </section>
+
+    <section id="lobby" class="side" aria-labelledby="lobby-title" hidden>
+      <h2 id="lobby-title">Room <span id="lobby-code"></span></h2>
+      <div class="lobby-bar">
+        <button type="button" id="copy-link">Copy invite link</button>
+        <span id="lobby-status" role="status"></span>
+      </div>
+      <label class="lobby-name">Your name <input id="lobby-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
+      <ol id="lobby-players"></ol>
+      <p class="lobby-label">Pick your cat (each player gets a different one)</p>
+      <div id="lobby-cats"></div>
+      <div id="lobby-host-opts" class="lobby-opts">
+        <label>Track <select id="lobby-track"></select></label>
+        <label>Rivals <select id="lobby-rivals"><option value="none">None</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+        <label>Fill grid <select id="lobby-rival-count"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>
+      </div>
+      <p id="lobby-guest-opts" class="lobby-summary" hidden></p>
+      <div class="lobby-actions">
+        <button type="button" id="lobby-go" class="main">Start race</button>
+        <button type="button" id="lobby-leave">Leave room</button>
+      </div>
+    </section>
+
     <section id="pause" class="over" aria-labelledby="pause-title" hidden>
       <div class="panel list">
         <h2 id="pause-title">Paused</h2>
+        <p id="pause-note" hidden>Online race keeps running while this menu is open.</p>
         <button type="button" id="resume" class="main">Keep driving</button>
         <button type="button" id="restart">Start again</button>
         <button type="button" data-open="settings">Settings</button>
@@ -66,13 +106,14 @@
         <h2 id="results-title"></h2>
         <p id="results-note"></p>
         <ol id="standings"></ol>
-        <dl>
+        <dl id="results-times">
           <dt>Your time</dt><dd id="your-time"></dd>
           <dt>Fastest lap</dt><dd id="fastest-lap"></dd>
-          <dt>Best race so far</dt><dd id="best-race"></dd>
-          <dt>Best lap so far</dt><dd id="best-lap"></dd>
+          <dt class="solo-only">Best race so far</dt><dd id="best-race" class="solo-only"></dd>
+          <dt class="solo-only">Best lap so far</dt><dd id="best-lap" class="solo-only"></dd>
         </dl>
         <button type="button" id="again" class="main">Race again</button>
+        <button type="button" id="results-lobby" hidden>Back to lobby</button>
         <button type="button" id="results-menu">Main menu</button>
       </div>
     </section>
