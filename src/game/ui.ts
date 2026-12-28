@@ -18,6 +18,11 @@ export function clock(seconds: number) {
   const c = Math.floor(seconds * 100 + 1e-6), two = (n: number) => String(n).padStart(2, '0')
   return `${two(Math.floor(c / 6000))}:${two(Math.floor(c / 100) % 60)}.${two(c % 100)}`
 }
+/**
+ * The world is built 17 times larger than life: its room is 45 m high, its bookcase 31 m and its sofa 39 m wide, which are
+ * 2.6, 1.8 and 2.3 m in a real home. That makes the kart 12 cm long, so speeds and distances are shown at that size.
+ */
+const TOY = 17
 const PLACES = ['', '1st', '2nd', '3rd', '4th', '5th', '6th']
 
 /** Draws a track from above: a light road with a dark edge, and the start line. */
@@ -88,7 +93,7 @@ export class UI {
       b.className = 'card track'
       b.dataset.track = t.id
       drawMap(map, t, 220)
-      words.append(t.name, Object.assign(document.createElement('small'), { textContent: `${t.place}, ${Math.round(t.length)} m` }))
+      words.append(t.name, Object.assign(document.createElement('small'), { textContent: `${t.place}, ${Math.round(t.length / TOY)} m` }))
       b.append(map, words)
       b.addEventListener('click', () => act.pickTrack(t.id))
       el('track-cards').append(b)
@@ -189,7 +194,7 @@ export class UI {
 
   hud(race: Race, me: Racer, tuning: KartTuning, records: Records, note: string, driveTime: number) {
     const k = me.kart, racing = race.mode === 'race', boosting = k.boostTime > 0
-    text('kmh', String(Math.round(Math.abs(k.speed) * 3.6)))
+    text('kmh', ((Math.abs(k.speed) * 3.6) / TOY).toFixed(1))
     el('boost-bar').style.transform = `scaleX(${boosting ? k.boostTime / tuning.drift.maxBoostTime : Math.min(1, (k.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime)})`
     text('boost-text', boosting ? 'BOOST!' : k.driftTime > tuning.drift.chargeTime ? 'let go to boost' : 'drift to charge a boost')
     show('laps', racing)
