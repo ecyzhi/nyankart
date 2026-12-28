@@ -69,6 +69,7 @@ function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boole
         tf = tf * tf * (3.0 - 2.0 * tf);
         float tuft = mix(mix(rnd(ti).x, rnd(ti + vec2(1, 0)).x, tf.x), mix(rnd(ti + vec2(0, 1)).x, rnd(ti + 1.0).x, tf.x), tf.y);
         tuft = clamp((mix(tuft, vFur.y, 0.35) - 0.5) * mix(1.6, 0.65, blur) + 0.5, 0.0, 1.0);          // calmer from afar, or the coat looks like cotton wool
+        tuft = mix(0.62, tuft, 0.15);                                    // only a hint of it: Unreal smoothed these lumps over several frames, here they made light coats blotchy
         float hit = 0.0, reach = 0.8, tone = 0.5, soft = clamp(cell * 0.6, 0.10, 0.5);
         vec2 at = vSpot;
         for (int k = 0; k < 2; k++) {                                     // two crossed grids of hairs
@@ -95,7 +96,7 @@ function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boole
         vec4 P = vec4(textureLod(pattern, root, 0.0).rgb, textureLod(shadeMap, root, 0.0).r);
         vec3 look = mix(mix(mix(base, patchColor, P.g), marking, P.r), whiteColor, P.b) * P.a * 1.4;
         float shade = mix(mix(0.30, 0.46, thin), 1.12, pow(clamp(H / mix(reach, 0.85, blur), 0.0, 1.0), 0.80));       // dark between the hairs, light at the tips
-        shade *= mix(1.0, mix(0.74, 1.26, tone), (1.0 - 0.6 * blur) * (1.0 - 0.15 * thin)) * mix(0.84, 1.08, tuft);
+        shade *= mix(1.0, mix(0.86, 1.14, tone), (1.0 - 0.6 * blur) * (1.0 - 0.15 * thin)) * mix(0.84, 1.08, tuft);
         diffuseColor = vec4(look * shade * vec3(0.97, 1.0, 1.06), a);      // the floor throws brown light at it, which single hairs hardly show`)
       .replace('#include <normal_fragment_begin>', /* glsl */ `#include <normal_fragment_begin>
         vec3 toEye = normalize(vViewPosition);
