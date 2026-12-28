@@ -140,7 +140,8 @@ export class KartView {
     })
   }
 
-  carry(glow: THREE.PointLight | null) {
+  carry(glow: THREE.PointLight | null, headlight: THREE.SpotLight | null) {
+    if (headlight) this.visual.add(headlight, headlight.target)
     this.glow = glow
     if (!glow) return
     glow.position.set(-1.1, 0.8, 0)

@@ -1,10 +1,10 @@
 import type { Race, Racer } from '../sim/race.ts'
-import type { KartTuning, TrackData } from '../sim/types.ts'
+import type { KartTuning, TrackPlan } from '../sim/types.ts'
 import type { CatLook } from './kartView.ts'
 import { DEFAULTS, type Records, type Settings } from './store.ts'
 import { url } from './files.ts'
 
-export type Screen = 'menu' | 'choose' | 'drive' | 'pause' | 'results'
+export type Screen = 'menu' | 'choose' | 'tracks' | 'drive' | 'pause' | 'results'
 export const el = <T extends HTMLElement>(id: string) => {
   const e = document.getElementById(id)
   if (!e) throw new Error(`index.html has no #${id}`)
@@ -20,8 +20,30 @@ export function clock(seconds: number) {
 }
 const PLACES = ['', '1st', '2nd', '3rd', '4th', '5th', '6th']
 
+/** Draws a track from above: a light road with a dark edge, and the start line. */
+export function drawMap(canvas: HTMLCanvasElement, track: TrackPlan, size: number) {
+  canvas.width = canvas.height = size
+  const g = canvas.getContext('2d')!, { centre: [cx, cz], scalePerMetre: s } = track.map, at = ([x, z]: [number, number]) => [(0.5 + (x - cx) * s) * size, (0.5 + (z - cz) * s) * size] as const
+  g.lineJoin = 'round'
+  for (const [width, color] of [[0.062, 'rgb(43 22 14 / 0.92)'], [0.04, '#fff4e0']] as const) {
+    g.beginPath()
+    track.centre.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(p)))
+    g.closePath()
+    g.lineWidth = width * size
+    g.strokeStyle = color
+    g.stroke()
+  }
+  const [a, b] = [at(track.centre[8]), at(track.centre[10])], [x, y] = at(track.centre[9]), l = Math.hypot(b[0] - a[0], b[1] - a[1]), w = 0.034 * size
+  g.beginPath()
+  g.moveTo(x - ((b[1] - a[1]) / l) * w, y + ((b[0] - a[0]) / l) * w)
+  g.lineTo(x + ((b[1] - a[1]) / l) * w, y - ((b[0] - a[0]) / l) * w)
+  g.lineWidth = 0.017 * size
+  g.strokeStyle = '#d8352a'
+  g.stroke()
+}
+
 export interface Actions {
-  race(): void; roam(): void; choose(): void; resume(): void; restart(): void; menu(): void; back(): void
+  race(): void; roam(): void; choose(): void; tracks(): void; pickTrack(id: string): void; resume(): void; restart(): void; menu(): void; back(): void
   pickCat(id: string): void; settings(s: Settings): void; sound(name: 'ui_move' | 'ui_click'): void
 }
 
@@ -31,22 +53,23 @@ export class UI {
   settingsOpen = false
   private settings: Settings
   private readonly cats: CatLook[]
-  private readonly track: TrackData
+  private track: TrackPlan
+  private readonly plate = document.createElement('canvas')
   private readonly dots: HTMLElement[]
   private lastFocus: HTMLElement | null = null
   private readonly act: Actions
 
-  constructor(cats: CatLook[], track: TrackData, settings: Settings, act: Actions) {
+  constructor(cats: CatLook[], tracks: TrackPlan[], track: TrackPlan, settings: Settings, act: Actions) {
     this.act = act
     this.cats = cats
     this.track = track
     this.settings = settings
     const on = (id: string, run: () => void) => el(id).addEventListener('click', run)
-    on('race', act.race); on('roam', act.roam); on('cat', act.choose); on('again', act.race)
+    on('race', act.race); on('roam', act.roam); on('cat', act.choose); on('track', act.tracks); on('track-chosen', act.back); on('again', act.race)
     on('resume', act.resume); on('restart', act.restart); on('to-menu', act.menu); on('results-menu', act.menu); on('chosen', act.back)
     for (const b of document.querySelectorAll('[data-open=settings]')) b.addEventListener('click', () => this.openSettings())
     on('settings-done', () => this.closeSettings())
-    on('settings-reset', () => { this.settings = { ...DEFAULTS, cat: this.settings.cat }; this.fillSettings(); act.settings(this.settings) })
+    on('settings-reset', () => { this.settings = { ...DEFAULTS, cat: this.settings.cat, track: this.settings.track }; this.fillSettings(); act.settings(this.settings) })
 
     for (const c of cats) {
       const b = document.createElement('button'), face = new Image()
@@ -58,6 +81,17 @@ export class UI {
       b.append(face, c.name)
       b.addEventListener('click', () => { act.pickCat(c.id); this.settings.cat = c.id; this.markCat() })
       el('cards').append(b)
+    }
+    for (const t of tracks) {
+      const b = document.createElement('button'), map = document.createElement('canvas'), words = document.createElement('span')
+      b.type = 'button'
+      b.className = 'card track'
+      b.dataset.track = t.id
+      drawMap(map, t, 220)
+      words.append(t.name, Object.assign(document.createElement('small'), { textContent: `${t.place}, ${Math.round(t.length)} m` }))
+      b.append(map, words)
+      b.addEventListener('click', () => act.pickTrack(t.id))
+      el('track-cards').append(b)
     }
     for (const input of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('#settings [name]'))
       input.addEventListener('input', () => {
@@ -77,7 +111,7 @@ export class UI {
     })
 
     const map = el('map')
-    map.style.backgroundImage = `url("${url(track.map.image)}")`
+    map.append(this.plate)
     this.dots = Array.from({ length: track.grid.slots.length + 1 }, (_, i) => {
       const d = document.createElement('i')
       d.className = i === 0 ? 'gate' : i === 1 ? 'me' : ''
@@ -86,6 +120,15 @@ export class UI {
     })
     this.fillSettings()
     this.markCat()
+    this.useTrack(track)
+  }
+
+  useTrack(track: TrackPlan) {
+    this.track = track
+    this.settings.track = track.id
+    drawMap(this.plate, track, 440)
+    text('track-name', track.name)
+    for (const b of document.querySelectorAll<HTMLElement>('.track')) b.setAttribute('aria-pressed', String(b.dataset.track === track.id))
   }
 
   get menuOpen() { return this.settingsOpen || this.screen !== 'drive' }
@@ -100,10 +143,10 @@ export class UI {
 
   go(screen: Screen) {
     this.screen = screen
-    for (const s of ['menu', 'choose', 'pause', 'results']) show(s, s === screen)
+    for (const s of ['menu', 'choose', 'tracks', 'pause', 'results']) show(s, s === screen)
     show('hud', screen === 'drive' || screen === 'pause')
     if (screen === 'drive') (document.activeElement as HTMLElement | null)?.blur()
-    else el(screen).querySelector<HTMLElement>(screen === 'choose' ? '[aria-pressed=true]' : 'button')?.focus()
+    else el(screen).querySelector<HTMLElement>(screen === 'choose' || screen === 'tracks' ? '[aria-pressed=true]' : 'button')?.focus()
   }
 
   openSettings() {
@@ -135,7 +178,7 @@ export class UI {
     }
   }
   private markCat() {
-    for (const b of document.querySelectorAll<HTMLElement>('.card')) b.setAttribute('aria-pressed', String(b.dataset.cat === this.settings.cat))
+    for (const b of document.querySelectorAll<HTMLElement>('[data-cat]')) b.setAttribute('aria-pressed', String(b.dataset.cat === this.settings.cat))
   }
 
   showRecords(r: Records) {

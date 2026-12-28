@@ -36,7 +36,19 @@ export interface TrackData {
   start: { position: [number, number, number]; yawDegrees: number }
   grid: { slots: [number, number][] }
   gates: [number, number][]; centre: [number, number][]
-  map: { image: string; centre: [number, number]; scalePerMetre: number }
+  map: { centre: [number, number]; scalePerMetre: number }
+}
+
+/** A thing put into the room for one track. */
+export interface Prop { model: string; at: [number, number, number]; yaw: number; scale?: number; color?: string }
+
+/** A track with everything that belongs to it: its route, how the room is arranged, and its look. */
+export interface TrackPlan extends TrackData {
+  id: string; name: string; place: string; look: string; length: number
+  /** The two colours of the kerbs. null keeps the ones that are part of the room. */
+  curbs: [string, string] | null
+  room: { hide: string[]; move: Record<string, { at: [number, number]; yaw: number }> }
+  props: Prop[]
 }
 
 /** The solid room, as the driving code sees it. */

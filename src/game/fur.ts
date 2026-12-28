@@ -25,8 +25,10 @@ const HAIR = /* glsl */ `
 `
 
 /** A soft white light that follows the camera and touches only the cats, as in Unreal: the side away from the windows would go dark. */
-export const CAT_LIGHT = /* glsl */ `
-  vec3 catLight(vec3 n, vec3 toEye) { return vec3(1.0, 0.985, 0.965) * 0.34 * clamp(dot(n, normalize(toEye + vec3(-0.15, 0.35, 0.0))) * 0.75 + 0.25, 0.0, 1.0); }
+export const catGlow = { value: 0.34 }
+const CAT_LIGHT = /* glsl */ `
+  uniform float catGlow;
+  vec3 catLight(vec3 n, vec3 toEye) { return vec3(1.0, 0.985, 0.965) * catGlow * clamp(dot(n, normalize(toEye + vec3(-0.15, 0.35, 0.0))) * 0.75 + 0.25, 0.0, 1.0); }
 `
 
 /**
@@ -36,7 +38,7 @@ export const CAT_LIGHT = /* glsl */ `
 function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boolean, layers: number) {
   const m = new THREE.MeshStandardMaterial({ name: 'CatFur', roughness: 0.9, metalness: 0, transparent: true, side: THREE.FrontSide, envMapIntensity: 0.6 })
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, paint, face.uniforms, { parts: { value: parts }, layers: { value: layers } })
+    Object.assign(shader.uniforms, paint, face.uniforms, { catGlow, parts: { value: parts }, layers: { value: layers } })
     shader.vertexShader = `attribute vec4 _fur;\nuniform float layers;\nvarying vec2 vSpot, vDots;\nvarying vec4 vFur;\nuniform vec3 wind;\n${HAIR}${EARS}` +
       shader.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
         // every copy of the skin is one layer, from the lowest to the tips
@@ -111,7 +113,7 @@ function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boole
 function tipMaterial(paint: Paint, face: Face, head: boolean) {
   const m = new THREE.MeshStandardMaterial({ name: 'CatTips', roughness: 0.85, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.6 })
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, paint, face.uniforms)
+    Object.assign(shader.uniforms, paint, face.uniforms, { catGlow })
     shader.vertexShader = `attribute vec4 _out;\nvarying vec2 vSpot;\nvarying float vAlong;\nuniform vec3 wind;\n${HAIR}${EARS}` + shader.vertexShader
       .replace('#include <begin_vertex>', /* glsl */ `
         // position.x is how far along the hair, position.y which edge of the ribbon
@@ -219,6 +221,7 @@ export const loadFur = async () => new FurCoats(await model('models/cat_fur.glb'
 export function skinUnderFur(m: THREE.MeshStandardMaterial, parts: THREE.Texture, face: Face, head: boolean) {
   m.onBeforeCompile = shader => {
     shader.uniforms.parts = { value: parts }
+    shader.uniforms.catGlow = catGlow
     shader.uniforms.ears = face.uniforms.ears
     if (head) shader.vertexShader = EARS + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = bendEars(transformed);')
     shader.fragmentShader = `uniform sampler2D parts;\n${CAT_LIGHT}` + shader.fragmentShader

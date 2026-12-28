@@ -1,14 +1,12 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { readTriangles } from './glb.ts'
 import type { Vec3, World } from './types.ts'
 
 const DOWN = { x: 0, y: -1, z: 0 }, UPRIGHT = { x: 0, y: 0, z: 0, w: 1 }
 const SKIN = 0.002 // stop this far short of a surface, so the next move doesn't start inside it
 
-/** Loads the collision mesh into Rapier. Works in a browser and in Node.js. */
-export async function createWorld(collisionGlb: ArrayBuffer): Promise<World> {
+/** Turns triangles into something karts can drive on and bump into. Works in a browser and in Node.js. */
+export async function createWorld(vertices: Float32Array, indices: Uint32Array): Promise<World> {
   await RAPIER.init()
-  const { vertices, indices } = await readTriangles(collisionGlb)
   const physics = new RAPIER.World({ x: 0, y: 0, z: 0 })
   physics.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices))
   physics.step() // queries see the mesh only after one step

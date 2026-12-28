@@ -4,17 +4,19 @@ import { ChaseCamera } from './game/camera.ts'
 import { bytes, json } from './game/files.ts'
 import { Gates } from './game/gates.ts'
 import { Controls } from './game/input.ts'
+import { catGlow } from './game/fur.ts'
 import { type CatLook, loadKarts } from './game/kartView.ts'
-import { loadRoom, sunlight } from './game/room.ts'
+import { loadRoom } from './game/room.ts'
 import { Sound } from './game/sound.ts'
 import { Stats } from './game/stats.ts'
 import { loadRecords, loadSettings, saveRecords, saveSettings, type Settings } from './game/store.ts'
 import { el, UI } from './game/ui.ts'
+import { buildCourse } from './sim/course.ts'
+import { readParts } from './sim/glb.ts'
 import { STEP } from './sim/kart.ts'
 import { lerp } from './sim/math.ts'
 import { type Course, createRace, type Entry, putBack, type Race, stepRace } from './sim/race.ts'
-import type { KartInput, KartState, KartTuning, TrackData } from './sim/types.ts'
-import { createWorld } from './sim/world.ts'
+import type { KartInput, KartState, KartTuning, TrackPlan } from './sim/types.ts'
 
 const options = new URLSearchParams(location.search) // ?auto lets the player's cat drive itself, for trying things out
 const IDLE: KartInput = { gas: 0, steer: 0, drift: false }
@@ -28,26 +30,39 @@ async function main() {
   const sharpness = Math.min(8, renderer.capabilities.getMaxAnisotropy())
 
   let loaded = 0
-  const jobs = 6, step = <T>(p: Promise<T>) => p.then(v => { el('loading-bar').style.transform = `scaleX(${++loaded / jobs})`; return v })
+  const jobs = 7, step = <T>(p: Promise<T>) => p.then(v => { el('loading-bar').style.transform = `scaleX(${++loaded / jobs})`; return v })
   const tuningJob = step(json<KartTuning>('data/kart.json')), catsJob = step(json<{ cats: CatLook[] }>('data/cats.json'))
-  const [tuning, { cats }, track, world, room, views] = await Promise.all([
-    tuningJob, catsJob, step(json<TrackData>('data/track.json')), step(bytes('models/room_collision.glb').then(createWorld)), step(loadRoom(sharpness)),
+  const [tuning, { cats }, { tracks }, solidRoom, solidProps, room, views] = await Promise.all([
+    tuningJob, catsJob, step(json<{ tracks: TrackPlan[] }>('data/tracks.json')), step(bytes('models/room_collision.glb').then(readParts)), step(bytes('models/props.glb').then(readParts)), step(loadRoom(sharpness)),
     step(Promise.all([tuningJob, catsJob]).then(([t, c]) => loadKarts(c.cats, t, sharpness))),
   ])
-  const course: Course = { track, tuning, world }
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0xa9cdea)
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
-  scene.environmentIntensity = 0.3
-  const sun = sunlight(room, 4096), glow = new THREE.PointLight(0xff7a20, 0, 5), gates = new Gates(track)
-  scene.add(room, sun, sun.target, new THREE.HemisphereLight(0xffe8c8, 0xc08a55, 1.7), gates.root, ...[...views.values()].map(v => v.root))
-  const chase = new ChaseCamera(tuning, world), controls = new Controls(canvas), sound = new Sound(), stats = new Stats()
+  const sun = room.sun, glow = new THREE.PointLight(0xff7a20, 0, 5), gates = new Gates()
+  scene.add(room.root, gates.root, ...[...views.values()].map(v => v.root))
+  const chase = new ChaseCamera(tuning), controls = new Controls(canvas), sound = new Sound(), stats = new Stats()
 
   let settings = loadSettings()
-  const keepRecords = () => { if (!options.has('auto')) saveRecords(records) } // a cat driving itself sets no records
-  const records = loadRecords(), asked = options.get('cat')
-  if (asked) settings.cat = asked
+  const keepRecords = () => { if (!options.has('auto')) saveRecords(track.id, records) } // a cat driving itself sets no records
+  settings.cat = options.get('cat') ?? settings.cat
+  settings.track = options.get('track') ?? settings.track
+  // --- the track -------------------------------------------------------------------------------------------
+  const courses = new Map<string, Course>()
+  let track = tracks.find(t => t.id === settings.track) ?? tracks[0], course: Course, records = loadRecords(track.id)
+  async function useTrack(next: TrackPlan) {
+    const ready = courses.get(next.id) ?? (await buildCourse(next, tuning, solidRoom, solidProps))
+    courses.set(next.id, ready)
+    course = ready
+    track = next
+    settings.track = next.id
+    records = loadRecords(next.id)
+    chase.world = course.world
+    catGlow.value = room.arrange(next, scene)
+    gates.use(next)
+  }
+  await useTrack(track)
+
   if (!cats.some(c => c.id === settings.cat)) settings.cat = cats[0].id
 
   const resize = () => {
@@ -90,9 +105,9 @@ async function main() {
     clock = driveTime = noteTime = 0
     for (const [id, v] of views) {
       v.root.visible = entries.some(e => e.cat === id)
-      v.carry(null)
+      v.carry(null, null)
     }
-    views.get(mine.id)!.carry(glow)
+    views.get(mine.id)!.carry(glow, room.headlight)
     chase.snap()
   }
 
@@ -115,10 +130,28 @@ async function main() {
     if (ui.settingsOpen) ui.closeSettings()
     else if (ui.screen === 'drive') go('pause')
     else if (ui.screen === 'pause') go('drive')
-    else if (ui.screen === 'choose') toMenu()
+    else if ((ui.screen === 'choose' || ui.screen === 'tracks') && !busy) toMenu()
   }
-  const ui = new UI(cats, track, settings, {
-    race: () => start('race'), roam: () => start('free'), restart: () => start(race.mode), choose: () => go('choose'), resume: () => go('drive'), menu: toMenu, back,
+  let busy = false
+  async function pickTrack(id: string) {
+    const next = tracks.find(t => t.id === id)
+    if (!next || next === track || busy) return
+    busy = true
+    el('busy').hidden = false
+    await new Promise(done => setTimeout(done, 30)) // let the message show: building a track holds everything up for a moment
+    try {
+      await useTrack(next)
+      saveSettings(settings)
+      ui.useTrack(next)
+      setUp('free', false)
+      ui.showRecords(records)
+    } finally {
+      busy = false
+      el('busy').hidden = true
+    }
+  }
+  const ui = new UI(cats, tracks, track, settings, {
+    race: () => start('race'), roam: () => start('free'), restart: () => start(race.mode), choose: () => go('choose'), tracks: () => go('tracks'), pickTrack, resume: () => go('drive'), menu: toMenu, back,
     pickCat: id => { settings.cat = id; saveSettings(settings); setUp('free', false) },
     settings: s => { apply(s); saveSettings(s) },
     sound: name => sound.play(name),
@@ -173,7 +206,7 @@ async function main() {
       if (pressed.menuStep) ui.moveFocus(pressed.menuStep)
       if (pressed.menuPress) ui.press()
     }
-    const showcase = ui.screen === 'menu' || ui.screen === 'choose', running = ui.screen !== 'pause'
+    const showcase = ui.screen === 'menu' || ui.screen === 'choose' || ui.screen === 'tracks', running = ui.screen !== 'pause'
     if (pressed.reset && ui.screen === 'drive' && race.countdown <= 0) {
       putBack(race, 0, course)
       before[0] = { ...race.racers[0].kart }
@@ -186,7 +219,7 @@ async function main() {
     if (running) race.racers.forEach((r, i) => {
       const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
       view.showFur(settings.quality !== 'low' && (i === 0 || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
-      view.shade(world.groundBelow(shown[i].x, shown[i].y + 0.4, shown[i].z, 9))
+      view.shade(course.world.groundBelow(shown[i].x, shown[i].y + 0.4, shown[i].z, 9))
       if (lit && i === 0) sound.play('race_boost')
     })
     if (showcase) chase.showcase(shown[0], ui.screen === 'choose', now, dt)

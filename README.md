@@ -1,6 +1,6 @@
 # Nyankart
 
-A cat kart racer for the browser, based on the Unreal game in `D:\repos\catcart`. You race up to five other cats over three laps of the living room, or drive around freely. The cats have layered fur. Multiplayer comes later.
+A cat kart racer for the browser, based on the Unreal game in `D:\repos\catcart`. You race up to five other cats over three laps, or drive around freely, on four tracks: the living room by day and by night, a kitchen and a playroom. The cats have layered fur. Multiplayer comes later.
 
 Built with TypeScript, three.js (drawing), Rapier (collisions) and Vite.
 
@@ -26,9 +26,9 @@ Then open the address it prints. `npm test` checks the driving and whole races, 
 
 | Folder | What is in it |
 |---|---|
-| `assets/models` | `kart`, `cat`, `cat_wear`, `cat_fur`, `room`, `room_collision` (GLB) |
+| `assets/models` | `kart`, `cat`, `cat_wear`, `cat_fur`, `room`, `room_collision`, `props` (GLB) |
 | `assets/textures` | Painted coats and eyes for the four cats, coat masks for a fur shader, tiling room surfaces |
-| `assets/data` | `track`, `kart` (driving values), `cats` (colours, skill), `surfaces` (room material recipes) |
+| `assets/data` | `tracks` (all tracks), `track` (the first one, from Cat Cart), `kart` (driving values), `cats` (colours, skill), `surfaces` (room material recipes) |
 | `assets/ui`, `assets/sounds` | Logo, portraits, track map; engine, skid, race and menu sounds |
 | `reference` | The Unreal Blueprint graphs as text, setup scripts and screenshots. Read-only notes, not used by the game |
 | `tools` | The scripts that made `assets` from catcart. Blender writes full-size models to `raw`, which git ignores |
@@ -42,6 +42,10 @@ Then open the address it prints. `npm test` checks the driving and whole races, 
 - The shapes are compressed (EXT_meshopt_compression), so a viewer needs meshopt support to open them.
 - `room.glb` is the whole placed room. Its materials are plain colours; `surfaces.json` says how to add the textures. The floor boards are a shader in `reference/unreal/world_materials.py`.
 - `room_collision.glb` holds only the solid things, plus invisible walls, for a physics mesh.
+
+## Adding a track
+
+Tracks are written down in `tools/make_tracks.mjs`: a handful of points for the route, the furniture to move or hide, and the toys to add. Run it with `--plot folder` to get a plan of all tracks from above (needs `raw`, see below). `npm test` then checks that the road is free and that six cats can finish. New furniture and toys go into `tools/build_props.py`; floors, colours and lights are the `LOOKS` in `src/game/room.ts`. Add `?track=night`, `kitchen` or `playroom` to the address to start on one.
 
 ## Adding a cat
 
@@ -58,7 +62,15 @@ node tools\pack_models.mjs
 ```
 
 ```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P tools\build_props.py
+```
+
+```powershell
 node tools\convert_data.mjs
+```
+
+```powershell
+node tools\make_tracks.mjs
 ```
 
 The sofa and cat tower come from the ComfyUI output folder (`CATCART_FURNITURE`), because catcart only holds them as `.uasset`.

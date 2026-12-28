@@ -31,6 +31,7 @@
         <button type="button" id="race" class="main">Race - 3 laps</button>
         <button type="button" id="roam">Drive around freely</button>
         <button type="button" id="cat">Choose your cat</button>
+        <button type="button" id="track">Track: <span id="track-name"></span></button>
         <button type="button" data-open="settings">Settings</button>
       </div>
       <p id="records"></p>
@@ -41,6 +42,13 @@
       <p>They all drive the same. Up to five others race against you.</p>
       <div id="cards"></div>
       <button type="button" id="chosen" class="main">Done</button>
+    </section>
+
+    <section id="tracks" class="side" aria-labelledby="tracks-title" hidden>
+      <h2 id="tracks-title">Choose a track</h2>
+      <p>Best times are kept for each one.</p>
+      <div id="track-cards"></div>
+      <button type="button" id="track-chosen" class="main">Done</button>
     </section>
 
     <section id="pause" class="over" aria-labelledby="pause-title" hidden>
@@ -90,6 +98,7 @@
       </div>
     </section>
 
+    <p id="busy" role="status" hidden>Setting up the track…</p>
     <div id="loading" role="status"><p id="loading-text">Loading the living room…</p><div class="bar"><i id="loading-bar"></i></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

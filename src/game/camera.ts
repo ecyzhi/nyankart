@@ -12,10 +12,11 @@ export class ChaseCamera {
   /** 0-1 from the settings. */
   speed = 0.5; viewWidth = 0.5
   private readonly pivot = new THREE.Vector3()
-  private readonly tuning: KartTuning; private readonly world: World
-  constructor(tuning: KartTuning, world: World) {
+  private readonly tuning: KartTuning
+  /** What the camera must not go through. */
+  world: World | null = null
+  constructor(tuning: KartTuning) {
     this.tuning = tuning
-    this.world = world
     this.zoom = this.arm = tuning.camera.distance
     this.fov = tuning.camera.fov
   }
@@ -57,7 +58,7 @@ export class ChaseCamera {
 
     const yaw = this.heading + this.yaw * DEG, pitch = (c.pitch + this.pitch) * DEG
     const view = new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)), away = view.clone().negate()
-    const free = this.world.ray(this.pivot, away, this.arm + 0.2)
+    const free = this.world?.ray(this.pivot, away, this.arm + 0.2) ?? null
     this.camera.position.copy(this.pivot).addScaledVector(away, free === null ? this.arm : Math.max(0.4, Math.min(this.arm, free - 0.2)))
     this.camera.lookAt(this.camera.position.clone().add(view))
 

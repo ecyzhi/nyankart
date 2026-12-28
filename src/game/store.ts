@@ -1,7 +1,7 @@
 import type { RivalLevel } from '../sim/types.ts'
 
 export interface Settings {
-  cat: string
+  cat: string; track: string
   rivals: 'none' | RivalLevel
   /** How many rivals join, '1' to '5'. */
   rivalCount: string
@@ -12,7 +12,7 @@ export interface Settings {
 }
 export interface Records { bestLap: number; bestRace: number }
 
-export const DEFAULTS: Settings = { cat: 'grey', rivals: 'normal', rivalCount: '5', quality: 'high', master: 1, engine: 1, effects: 1, cameraSpeed: 0.5, viewWidth: 0.5, hints: true, diagnostics: false }
+export const DEFAULTS: Settings = { cat: 'grey', track: 'living', rivals: 'normal', rivalCount: '5', quality: 'high', master: 1, engine: 1, effects: 1, cameraSpeed: 0.5, viewWidth: 0.5, hints: true, diagnostics: false }
 
 /** Reads saved values, keeping only those of the kind we expect. Storage can be blocked, old or edited. */
 function read<T extends object>(key: string, defaults: T): T {
@@ -29,5 +29,7 @@ function write(key: string, value: object) {
 
 export const loadSettings = () => read('nyankart.settings', DEFAULTS)
 export const saveSettings = (s: Settings) => write('nyankart.settings', s)
-export const loadRecords = () => read<Records>('nyankart.records', { bestLap: 0, bestRace: 0 })
-export const saveRecords = (r: Records) => write('nyankart.records', r)
+/** Best times are kept for every track. The first track keeps the name it had when it was the only one. */
+const recordsOf = (track: string) => (track === 'living' ? 'nyankart.records' : `nyankart.records.${track}`)
+export const loadRecords = (track: string) => read<Records>(recordsOf(track), { bestLap: 0, bestRace: 0 })
+export const saveRecords = (track: string, r: Records) => write(recordsOf(track), r)

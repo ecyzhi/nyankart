@@ -45,12 +45,17 @@ export class Gates {
   private readonly now = gate(0xffcf40)
   private readonly next = gate(0xffcf40)
   private readonly flash = gate(0x8cff9f)
-  private readonly track: TrackData
+  private track!: TrackData
   private seen = -1; private rise = 0; private flashTime = 9
 
-  constructor(track: TrackData) {
-    this.track = track
+  constructor() {
     this.root.add(this.next, this.now, this.flash)
+  }
+
+  use(track: TrackData) {
+    this.track = track
+    this.seen = -1
+    this.flashTime = 9
   }
 
   private stand(part: THREE.Mesh, number: number) {
