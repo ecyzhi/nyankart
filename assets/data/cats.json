@@ -10,7 +10,7 @@
     "#928A89",
     "#928A89"
    ],
-   "portrait": "ui/face_grey.png",
+   "portrait": "ui/face_grey.webp",
    "skill": 0.99,
    "lane": 0,
    "mapColor": "#FFC61A",
@@ -21,6 +21,7 @@
     "rim": null
    },
    "fur": {
+    "shade": "textures/cats/masks/shade_softtabby.webp",
     "pattern": "textures/cats/masks/pattern_softtabby.webp",
     "base": "#928A89",
     "marking": "#7B7574",
@@ -37,7 +38,7 @@
     "#EC9E50",
     "#EC9E50"
    ],
-   "portrait": "ui/face_ginger.png",
+   "portrait": "ui/face_ginger.webp",
    "skill": 1,
    "lane": -1.9,
    "mapColor": "#D8352A",
@@ -48,6 +49,7 @@
     "rim": null
    },
    "fur": {
+    "shade": "textures/cats/masks/shade_tabby.webp",
     "pattern": "textures/cats/masks/pattern_tabby.webp",
     "base": "#EC9E50",
     "marking": "#A5521B",
@@ -64,7 +66,7 @@
     "#C4AD9A",
     "#C4AD9A"
    ],
-   "portrait": "ui/face_ragdoll.png",
+   "portrait": "ui/face_ragdoll.webp",
    "skill": 0.985,
    "lane": 0.6,
    "mapColor": "#7FD9BC",
@@ -78,6 +80,7 @@
     "rim": "#FFF1D8"
    },
    "fur": {
+    "shade": "textures/cats/masks/shade_points.webp",
     "pattern": "textures/cats/masks/pattern_points.webp",
     "base": "#F8EDDD",
     "marking": "#4E3B32",
@@ -94,7 +97,7 @@
     "#5E4A3C",
     "#EC9C48"
    ],
-   "portrait": "ui/face_calico.png",
+   "portrait": "ui/face_calico.webp",
    "skill": 0.97,
    "lane": 2.1,
    "mapColor": "#4AA3E8",
@@ -108,6 +111,7 @@
     "rim": null
    },
    "fur": {
+    "shade": "textures/cats/masks/shade_calico.webp",
     "pattern": "textures/cats/masks/pattern_calico.webp",
     "base": "#FBF4EB",
     "marking": "#2C201B",

@@ -26,19 +26,20 @@ Then open the address it prints. `npm test` checks the driving and whole races, 
 
 | Folder | What is in it |
 |---|---|
-| `assets/models` | `kart`, `cat`, `cat_wear`, `cat_fur_near`, `cat_fur_far`, `cat_tips`, `room`, `room_collision` (GLB) |
+| `assets/models` | `kart`, `cat`, `cat_wear`, `cat_fur`, `room`, `room_collision` (GLB) |
 | `assets/textures` | Painted coats and eyes for the four cats, coat masks for a fur shader, tiling room surfaces |
 | `assets/data` | `track`, `kart` (driving values), `cats` (colours, skill), `surfaces` (room material recipes) |
 | `assets/ui`, `assets/sounds` | Logo, portraits, track map; engine, skid, race and menu sounds |
 | `reference` | The Unreal Blueprint graphs as text, setup scripts and screenshots. Read-only notes, not used by the game |
-| `tools` | The scripts that made `assets` from catcart |
+| `tools` | The scripts that made `assets` from catcart. Blender writes full-size models to `raw`, which git ignores |
 
 ## Using the models
 
 - Units are metres, +Y is up, and the kart and cats face **+X**.
 - `kart.glb`: `WheelFL/FR/RL/RR` and `SteeringWheel` are separate nodes. Add the cat to `CatSeat`. `ExhaustL/R` mark the boost flames.
 - `cat.glb`: `Body > Head > EyeL, EyeR, Whiskers` and `Body > TailA > TailB > TailC`, all separate for animation. It wears the grey coat; swap in the others from `cats.json`. The coat uses the **second** UV set (in three.js, `texture.channel = 1` and `flipY = false`).
-- `cat_fur_near.glb` (20 layers) and `cat_fur_far.glb` (8 layers) are the coat, and `cat_tips.glb` the ear tufts and loose hairs. All hang on the same nodes as the cat. `src/game/fur.ts` draws them, `src/game/face.ts` moves the eyes, ears and wind, and `tools/pack_fur.mjs` explains what is stored in them.
+- `cat_fur.glb` holds the skin the fur grows on and the path of its hairs. The graphics card repeats it in 20 layers close by and 8 further away, plus loose hairs and ear tufts. `src/game/fur.ts` draws it, `src/game/face.ts` moves the eyes, ears and wind, and `tools/pack_models.mjs` explains the format.
+- The shapes are compressed (EXT_meshopt_compression), so a viewer needs meshopt support to open them.
 - `room.glb` is the whole placed room. Its materials are plain colours; `surfaces.json` says how to add the textures. The floor boards are a shader in `reference/unreal/world_materials.py`.
 - `room_collision.glb` holds only the solid things, plus invisible walls, for a physics mesh.
 
@@ -49,7 +50,7 @@ Then open the address it prints. `npm test` checks the driving and whole races, 
 ```
 
 ```powershell
-node tools\pack_fur.mjs
+node tools\pack_models.mjs
 ```
 
 ```powershell

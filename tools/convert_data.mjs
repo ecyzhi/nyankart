@@ -18,7 +18,7 @@ save('track.json', {
   start: { position: bl([room.start[0], room.start[1], 0]), yawDegrees: r(room.start[2]) },
   grid: { about: 'behind and to the right of centre point 9; the player starts in the last slot when there are rivals', slots: [[3.3, -2.1], [5.2, 2.1], [7.9, -2.1], [9.8, 2.1]] },
   gates: t.gates.map(cm), centre: t.track.map(cm),
-  map: { image: 'ui/trackmap.png', centre: cm(t.map_centre), scalePerMetre: t.map_scale * 100, source: { centre: t.map_centre, scale: t.map_scale } },
+  map: { image: 'ui/trackmap.webp', centre: cm(t.map_centre), scalePerMetre: t.map_scale * 100, source: { centre: t.map_centre, scale: t.map_scale } },
 })
 
 save('kart.json', {
@@ -46,10 +46,10 @@ const hex = c => c && (typeof c === 'string' ? '#' + c : { ...c, color: '#' + c.
 save('cats.json', {
   about: 'Kart colours: paint goes on material K_Paint of the body, hub on K_Paint of the wheels, rim on K_Trim of the body. null keeps the yellow kart as it is in kart.glb.',
   cats: Object.entries(looks).map(([name, l]) => ({
-    id: name.toLowerCase(), name, coat: `textures/cats/coat_${name.toLowerCase()}.webp`, eyes: hex(l.eyes), lids: lids[name].map(hex), portrait: `ui/face_${name.toLowerCase()}.png`,
+    id: name.toLowerCase(), name, coat: `textures/cats/coat_${name.toLowerCase()}.webp`, eyes: hex(l.eyes), lids: lids[name].map(hex), portrait: `ui/face_${name.toLowerCase()}.webp`,
     skill: karts[name].skill, lane: karts[name].lane, mapColor: hex(karts[name].map),
     kart: { paint: hex(karts[name].paint), stripe: hex(karts[name].stripe), hub: hex(karts[name].hub), rim: hex(karts[name].rim) },
-    fur: { pattern: `textures/cats/masks/pattern_${l.pattern.toLowerCase()}.webp`, base: hex(l.base), marking: hex(l.marking), patch: hex(l.patch), white: hex(l.white) },
+    fur: { shade: `textures/cats/masks/shade_${l.pattern.toLowerCase()}.webp`, pattern: `textures/cats/masks/pattern_${l.pattern.toLowerCase()}.webp`, base: hex(l.base), marking: hex(l.marking), patch: hex(l.patch), white: hex(l.white) },
   })),
 })
 

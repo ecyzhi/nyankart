@@ -2,10 +2,10 @@ import * as THREE from 'three'
 import { EARS, type Face } from './face.ts'
 import { model, url } from './files.ts'
 
-/** The colours of a coat. The pattern picture says where each goes: red marking, green patch, blue white, alpha shade. */
-export interface Coat { pattern: string; base: string; marking: string; patch: string; white: string }
+/** The colours of a coat. The pattern picture says where each goes: red marking, green patch, blue white. How light the coat is comes from the shade picture. */
+export interface Coat { pattern: string; shade: string; base: string; marking: string; patch: string; white: string }
 
-type Paint = Record<'pattern' | 'base' | 'marking' | 'patchColor' | 'whiteColor', THREE.IUniform>
+type Paint = Record<'pattern' | 'shadeMap' | 'base' | 'marking' | 'patchColor' | 'whiteColor', THREE.IUniform>
 
 const data = (path: string) => {
   const t = new THREE.TextureLoader().load(url(path)) // numbers, not a picture: no colour conversion
@@ -14,6 +14,15 @@ const data = (path: string) => {
   t.minFilter = THREE.LinearFilter
   return t
 }
+
+/** A hair is a curve through four points, stored as shares of 0.8 m. Their spare numbers say where on the coat map it grows. */
+const HAIR = /* glsl */ `
+  attribute vec4 _hair0, _hair1, _hair2, _hair3;
+  vec3 alongHair(float t) {
+    float a = 1.0 - t, b = 2.0 - 3.0 * t, c = 3.0 * t - 1.0;
+    return 0.8 * (_hair0.xyz * (-0.5 * c * b * a) + _hair1.xyz * (4.5 * t * b * a) + _hair2.xyz * (4.5 * t * c * a) + _hair3.xyz * (-0.5 * t * c * b));
+  }
+`
 
 /** A soft white light that follows the camera and touches only the cats, as in Unreal: the side away from the windows would go dark. */
 export const CAT_LIGHT = /* glsl */ `
@@ -24,14 +33,20 @@ export const CAT_LIGHT = /* glsl */ `
  * Unreal's M_CoatLayers: the body repeated in thin layers, with hairs drawn on them as dots that line up into strands.
  * Unreal let every pixel be either hair or gap and smoothed that over several frames; here the layers blend instead.
  */
-function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boolean) {
+function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boolean, layers: number) {
   const m = new THREE.MeshStandardMaterial({ name: 'CatFur', roughness: 0.9, metalness: 0, transparent: true, side: THREE.FrontSide, envMapIntensity: 0.6 })
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, paint, face.uniforms, { parts: { value: parts } })
-    shader.vertexShader = `attribute vec2 hairSpot;\nattribute vec4 _fur;\nvarying vec2 vSpot, vDots;\nvarying vec4 vFur;\nuniform vec3 wind;\n${EARS}` +
-      shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvSpot = uv; vDots = hairSpot; vFur = _fur;\n${head ? 'transformed = bendEars(transformed);' : ''}\ntransformed += wind * _fur.x * _fur.x * (1.0 - 0.8 * _fur.z);`)
+    Object.assign(shader.uniforms, paint, face.uniforms, { parts: { value: parts }, layers: { value: layers } })
+    shader.vertexShader = `attribute vec4 _fur;\nuniform float layers;\nvarying vec2 vSpot, vDots;\nvarying vec4 vFur;\nuniform vec3 wind;\n${HAIR}${EARS}` +
+      shader.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
+        // every copy of the skin is one layer, from the lowest to the tips
+        float H = (float(gl_InstanceID) + 1.0) / layers;
+        vec3 transformed = alongHair(H);
+        vSpot = vec2(_hair0.w, _hair1.w); vDots = vec2(_hair2.w, _hair3.w); vFur = vec4(H, _fur.xyz);
+        ${head ? 'transformed = bendEars(transformed);' : ''}
+        transformed += wind * H * H * (1.0 - 0.8 * _fur.y);`)
     shader.fragmentShader = /* glsl */ `
-      uniform sampler2D pattern, parts; uniform vec3 base, marking, patchColor, whiteColor;
+      uniform sampler2D pattern, shadeMap, parts; uniform vec3 base, marking, patchColor, whiteColor;
       varying vec2 vSpot, vDots; varying vec4 vFur;
       ${CAT_LIGHT}
       vec4 rnd(vec2 p) { vec4 q = fract(p.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
@@ -76,7 +91,8 @@ function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boole
         vec4 bare = textureLod(parts, vSpot, 0.0);                        // nothing grows on nose, smile, pads and eyes
         a *= 1.0 - smoothstep(0.22, 0.45, max(bare.r, max(bare.g, bare.b)));
         if (a < 0.02) discard;
-        vec4 P = textureLod(pattern, mix(at, vSpot, blur), 0.0);
+        vec2 root = mix(at, vSpot, blur);
+        vec4 P = vec4(textureLod(pattern, root, 0.0).rgb, textureLod(shadeMap, root, 0.0).r);
         vec3 look = mix(mix(mix(base, patchColor, P.g), marking, P.r), whiteColor, P.b) * P.a * 1.4;
         float shade = mix(mix(0.30, 0.46, thin), 1.12, pow(clamp(H / mix(reach, 0.85, blur), 0.0, 1.0), 0.80));       // dark between the hairs, light at the tips
         shade *= mix(1.0, mix(0.74, 1.26, tone), (1.0 - 0.6 * blur) * (1.0 - 0.15 * thin)) * mix(0.84, 1.08, tuft);
@@ -95,16 +111,22 @@ function tipMaterial(paint: Paint, face: Face, head: boolean) {
   const m = new THREE.MeshStandardMaterial({ name: 'CatTips', roughness: 0.85, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.6 })
   m.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, paint, face.uniforms)
-    shader.vertexShader = `attribute vec4 _way;\nattribute float _along;\nvarying vec2 vSpot;\nvarying float vAlong;\nuniform vec3 wind;\n${EARS}` + shader.vertexShader
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSpot = uv; vAlong = _along;\n${head ? 'transformed = bendEars(transformed);' : ''}\ntransformed += wind * 1.5 * _along * _along;`)
+    shader.vertexShader = `attribute vec4 _out;\nvarying vec2 vSpot;\nvarying float vAlong;\nuniform vec3 wind;\n${HAIR}${EARS}` + shader.vertexShader
+      .replace('#include <begin_vertex>', /* glsl */ `
+        // position.x is how far along the hair, position.y which edge of the ribbon
+        vec3 transformed = alongHair(position.x), way = alongHair(position.x + 0.05) - alongHair(position.x - 0.05);
+        float width = mix(0.0010, 0.0016, _out.w) * mix(1.0, 0.15, position.x * position.x);
+        vSpot = vec2(_hair0.w, _hair1.w); vAlong = position.x;
+        ${head ? 'transformed = bendEars(transformed);' : ''}
+        transformed += wind * 1.5 * vAlong * vAlong;`)
       .replace('#include <project_vertex>', /* glsl */ `
         vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
-        vec3 across = cross(normalize((modelViewMatrix * vec4(_way.xyz, 0.0)).xyz), normalize(mvPosition.xyz));
-        mvPosition.xyz += across / max(length(across), 0.001) * _way.w * max(1.0, -mvPosition.z * 0.35);      // a little thicker from afar, or they would flicker
+        vec3 across = cross(normalize((modelViewMatrix * vec4(way, 0.0)).xyz), normalize(mvPosition.xyz));
+        mvPosition.xyz += across / max(length(across), 0.001) * position.y * width * max(1.0, -mvPosition.z * 0.35);      // a little thicker from afar, or they would flicker
         gl_Position = projectionMatrix * mvPosition;`)
-    shader.fragmentShader = `uniform sampler2D pattern; uniform vec3 base, marking, patchColor, whiteColor; varying vec2 vSpot; varying float vAlong;\n${CAT_LIGHT}` + shader.fragmentShader
+    shader.fragmentShader = `uniform sampler2D pattern, shadeMap; uniform vec3 base, marking, patchColor, whiteColor; varying vec2 vSpot; varying float vAlong;\n${CAT_LIGHT}` + shader.fragmentShader
       .replace('#include <map_fragment>', /* glsl */ `
-        vec4 P = textureLod(pattern, vSpot, 0.0);
+        vec4 P = vec4(textureLod(pattern, vSpot, 0.0).rgb, textureLod(shadeMap, vSpot, 0.0).r);
         diffuseColor.rgb = mix(mix(mix(base, patchColor, P.g), marking, P.r), whiteColor, P.b) * P.a * 1.4 * mix(0.62, 1.10, vAlong) * vec3(0.97, 1.0, 1.06);`)
       .replace('#include <normal_fragment_begin>', /* glsl */ `
         float faceDirection = 1.0;
@@ -118,55 +140,79 @@ function tipMaterial(paint: Paint, face: Face, head: boolean) {
 
 const PARTS = ['Body', 'Head', 'TailA', 'TailB', 'TailC'] as const
 
+type Level = 'near' | 'far'
+const LEVELS: Level[] = ['near', 'far']
+
 /** The fur shapes, shared by all cats: many layers for close by, few for rivals further away. */
 export class FurCoats {
   readonly parts = data('textures/cats/masks/parts.webp')
-  private readonly shapes: Record<'near' | 'far', Map<string, THREE.BufferGeometry>>
-  private readonly tips: THREE.Group
-  constructor(near: THREE.Group, far: THREE.Group, tips: THREE.Group) {
-    this.tips = tips
-    const shapes = (g: THREE.Group) => new Map(PARTS.map(p => {
-      const mesh = g.getObjectByName('Fur' + p)
-      if (!(mesh instanceof THREE.Mesh)) throw new Error(`The fur has no part called ${p}`)
-      const shape = mesh.geometry as THREE.BufferGeometry
-      shape.setAttribute('hairSpot', shape.getAttribute('uv1'))
-      shape.deleteAttribute('uv1')
-      return [p as string, shape]
-    }))
-    this.shapes = { near: shapes(near), far: shapes(far) }
+  private readonly shapes = new Map<string, { shape: THREE.InstancedBufferGeometry; layers: number }>()
+  private readonly tips = new Map<string, THREE.InstancedBufferGeometry>()
+
+  constructor(file: THREE.Group) {
+    const find = (name: string) => {
+      const o = file.getObjectByName(name) as THREE.Mesh | undefined
+      if (!o) throw new Error(`The fur has no part called ${name}`)
+      return o
+    }
+    const round = new THREE.Sphere(new THREE.Vector3(), 0.8) // big enough for every part
+    const ribbon = new THREE.BufferAttribute(new Float32Array([0, 1, 2, 3].flatMap(i => [i / 3, 1, 0, i / 3, -1, 0])), 3)
+    for (const p of PARTS) {
+      for (const level of LEVELS) {
+        const mesh = find(`Fur${p}_${level}`), from = mesh.geometry, layers = Number(mesh.userData.layers)
+        if (!layers) throw new Error(`Fur${p}_${level} doesn't say how many layers it has`)
+        // One copy of the skin per layer, drawn from the skin outwards so that each blends over the ones below
+        const shape = new THREE.InstancedBufferGeometry()
+        for (const [name, a] of Object.entries(from.attributes)) shape.setAttribute(name, a as THREE.BufferAttribute)
+        shape.setAttribute('position', from.attributes._hair3 as THREE.BufferAttribute) // three.js wants one; the shader works out the real place
+        shape.setIndex(from.index)
+        shape.instanceCount = layers
+        shape.boundingSphere = round
+        this.shapes.set(p + level, { shape, layers })
+      }
+      // One ribbon per loose hair
+      const from = find('Tips' + p).geometry, shape = new THREE.InstancedBufferGeometry()
+      shape.setAttribute('position', ribbon)
+      shape.setIndex([0, 1, 2].flatMap(i => [0, 1, 2, 2, 1, 3].map(c => i * 2 + c)))
+      for (const name of ['_hair0', '_hair1', '_hair2', '_hair3', '_out']) {
+        const a = from.attributes[name] as THREE.BufferAttribute
+        shape.setAttribute(name, new THREE.InstancedBufferAttribute(a.array, a.itemSize, a.normalized))
+      }
+      shape.setAttribute('normal', shape.attributes._out) // its first three numbers point away from the body
+      shape.instanceCount = from.attributes._hair0.count
+      shape.boundingSphere = round
+      this.tips.set(p, shape)
+    }
   }
 
   /** Puts fur on a cat. Its parts move with the body parts they grow on. */
   dress(cat: THREE.Object3D, coat: Coat, face: Face) {
     const color = (c: string) => ({ value: new THREE.Color(c) })
-    const paint: Paint = { pattern: { value: data(coat.pattern) }, base: color(coat.base), marking: color(coat.marking), patchColor: color(coat.patch), whiteColor: color(coat.white) }
-    const furs = [false, true].map(head => furMaterial(paint, this.parts, face, head)), hairs = [false, true].map(head => tipMaterial(paint, face, head)), layers = { near: [] as THREE.Mesh[], far: [] as THREE.Mesh[] }
+    const paint: Paint = { pattern: { value: data(coat.pattern) }, shadeMap: { value: data(coat.shade) }, base: color(coat.base), marking: color(coat.marking), patchColor: color(coat.patch), whiteColor: color(coat.white) }
+    const meshes: Record<Level, THREE.Mesh[]> = { near: [], far: [] }
     for (const p of PARTS) {
-      const skin = cat.getObjectByName(p)
+      const skin = cat.getObjectByName(p), head = p === 'Head'
       if (!skin) throw new Error(`The cat has no part called ${p}`)
-      for (const level of ['near', 'far'] as const) {
-        const mesh = new THREE.Mesh(this.shapes[level].get(p), furs[+(p === 'Head')])
-        mesh.name = `Fur${p}`
+      const add = (level: Level, shape: THREE.BufferGeometry, material: THREE.Material) => {
+        const mesh = new THREE.Mesh(shape, material)
         mesh.receiveShadow = true // the body underneath casts the shadow
         mesh.visible = false
         skin.add(mesh)
-        layers[level].push(mesh)
+        meshes[level].push(mesh)
       }
-      const loose = new THREE.Mesh((this.tips.getObjectByName('Tips' + p) as THREE.Mesh).geometry, hairs[+(p === 'Head')])
-      loose.receiveShadow = true
-      loose.visible = false
-      skin.add(loose)
-      layers.near.push(loose)
+      for (const level of LEVELS) {
+        const { shape, layers } = this.shapes.get(p + level)!
+        add(level, shape, furMaterial(paint, this.parts, face, head, layers))
+      }
+      add('near', this.tips.get(p)!, tipMaterial(paint, face, head))
     }
-    return (level: 'near' | 'far' | 'none') => {
-      for (const l of ['near', 'far'] as const) for (const mesh of layers[l]) mesh.visible = l === level
+    return (level: Level | 'none') => {
+      for (const l of LEVELS) for (const mesh of meshes[l]) mesh.visible = l === level
     }
   }
 }
 
-export async function loadFur() {
-  return new FurCoats(...(await Promise.all([model('models/cat_fur_near.glb'), model('models/cat_fur_far.glb'), model('models/cat_tips.glb')])))
-}
+export const loadFur = async () => new FurCoats(await model('models/cat_fur.glb'))
 
 /** The skin under the fur is darker, except where it is bare: nose, pads, smile and eye rims. */
 export function skinUnderFur(m: THREE.MeshStandardMaterial, parts: THREE.Texture, face: Face, head: boolean) {

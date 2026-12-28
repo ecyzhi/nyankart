@@ -8,7 +8,7 @@ const SKIN = 0.002 // stop this far short of a surface, so the next move doesn't
 /** Loads the collision mesh into Rapier. Works in a browser and in Node.js. */
 export async function createWorld(collisionGlb: ArrayBuffer): Promise<World> {
   await RAPIER.init()
-  const { vertices, indices } = readTriangles(collisionGlb)
+  const { vertices, indices } = await readTriangles(collisionGlb)
   const physics = new RAPIER.World({ x: 0, y: 0, z: 0 })
   physics.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices))
   physics.step() // queries see the mesh only after one step

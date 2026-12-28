@@ -335,7 +335,7 @@
   [-39.956, 43.426]
  ],
  "map": {
-  "image": "ui/trackmap.png",
+  "image": "ui/trackmap.webp",
   "centre": [1.475, -4.524],
   "scalePerMetre": 0.006012801497963033,
   "source": {

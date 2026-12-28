@@ -1,4 +1,4 @@
-"""Turns the Cat Cart (Unreal) source art into files a browser can load. Reads catcart, writes only to nyankart/assets.
+"""Turns the Cat Cart (Unreal) source art into files a browser can load. Reads catcart, writes only to nyankart/assets and nyankart/raw.
 
     blender -b --factory-startup -P tools/convert_assets.py -- kart|cat|fur|tips|room|textures [more groups]
 
@@ -11,6 +11,7 @@ import numpy as np
 SRC = os.environ.get("CATCART_ART", "D:/repos/catcart/Art")
 FURNITURE = os.environ.get("CATCART_FURNITURE", "D:/comfyui/Comfy-Desktop/ComfyUI-Shared/output/catcart")
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
+RAW = os.path.join(os.path.dirname(OUT), "raw")                                  # models go here first; tools/pack_models.mjs makes the small ones
 EXP = f"{SRC}/export"
 read = lambda p: json.load(open(p, encoding="utf-8"))
 lin = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
@@ -18,7 +19,7 @@ rgb = lambda h: np.array([lin(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4)])
 
 
 def out(path):
-    p = f"{OUT}/{path}"
+    p = f"{RAW if path.startswith('models/') else OUT}/{path}"
     os.makedirs(os.path.dirname(p), exist_ok=True)
     return p
 
@@ -206,9 +207,11 @@ def cat():
             e = e + (1 - e) * a * (1 - step(s * 0.8, s, np.hypot(y - cy, z - cz)))
         skins[n + "Eye"] = write(f"textures/cats/eye_{n.lower()}.webp", srgb(np.clip(e, 0, 1)).astype(np.float32))
     write("textures/cats/coat_normal.webp", raw(f"{EXP}/cat2/T_Cat_N.png", 1024)[..., :3], 92)
-    for n in sorted({l["pattern"] for l in looks.values()}):    # masks for a custom fur shader: R marking, G patch, B white, A shade
-        write(f"textures/cats/masks/pattern_{n.lower()}.webp", pattern(n, N), 96)
-    write("textures/cats/masks/parts.webp", raw(f"{EXP}/cat2/T_Cat_Parts.png", N), 96)      # R nose, G pads, B eyes and mouth: no fur grows there
+    for n in sorted({l["pattern"] for l in looks.values()}):    # masks for a custom fur shader: R marking, G patch, B white; how light the coat is comes from shade_*
+        a = pattern(n, N)
+        write(f"textures/cats/masks/pattern_{n.lower()}.webp", a[..., :3], 90)
+        write(f"textures/cats/masks/shade_{n.lower()}.webp", np.repeat(a[::2, ::2, 3:], 3, 2), 85)      # on its own: as transparency it would take four times the space
+    write("textures/cats/masks/parts.webp", raw(f"{EXP}/cat2/T_Cat_Parts.png", N)[..., :3], 90)      # R nose, G pads, B eyes and mouth: no fur grows there
 
     root = node("Cat")
     p = cat_tree("", EXP + "/cat2/SM_Cat_{}.fbx", {"Body": 0.22, "Head": 0.4, "TailA": 0.5, "TailB": 0.5, "TailC": 0.5}, info)
@@ -421,10 +424,13 @@ def textures():
     clear()
     for f in sorted(os.listdir(f"{EXP}/room/tex")):
         if not f.startswith("T_Picture"):
-            write(f"textures/surfaces/{f[2:-4].replace('_D', '_detail').replace('_N', '_normal')}.webp", raw(f"{EXP}/room/tex/{f}", 1024)[..., :3], 88)
+            write(f"textures/surfaces/{f[2:-4].replace('_D', '_detail').replace('_N', '_normal')}.webp", raw(f"{EXP}/room/tex/{f}", 1024)[..., :3], 76)
     for f in sorted(os.listdir(f"{EXP}/ui")):
         if f.endswith(".png"):
-            shutil.copy(f"{EXP}/ui/{f}", out(f"ui/{f[2:-4].lower()}.png"))
+            i = picture(f"{EXP}/ui/{f}")
+            i.pixels[0]                                                          # makes Blender read the file before it gets a new name
+            i.file_format, i.filepath_raw = "WEBP", out(f"ui/{f[2:-4].lower()}.webp")
+            i.save(quality=88)
     for f in sorted(os.listdir(f"{EXP}/sound")):
         shutil.copy(f"{EXP}/sound/{f}", out(f"sounds/{f}"))
 
