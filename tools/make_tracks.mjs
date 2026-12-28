@@ -8,42 +8,34 @@ import { deflateSync } from 'node:zlib'
 const DATA = new URL('../assets/data/', import.meta.url), r = v => +v.toFixed(3)
 const first = JSON.parse(readFileSync(new URL('track.json', DATA)))
 const SPACING = 2.03, HALF = 5.2
-// Furniture of the living room that other tracks put away or move. Names are those of the parts in room.glb, without dots
-const BLOCKS = ['SM_ToyBlock', 'SM_ToyBlock001', 'SM_ToyBlock002', 'SM_ToyBlock003', 'SM_ToyBlock004', 'SM_ToyBlock005']
 /** A prop on the road, `metres` past the finish line, turned the way of the race. */
 const on = (model, metres, more = {}) => ({ model, along: metres, ...more })
 const p = (model, x, z, yaw = 0, more = {}) => ({ model, at: [x, more.y ?? 0, z], yaw, ...(more.scale ? { scale: more.scale } : {}), ...(more.color ? { color: more.color } : {}) })
 
+/** From wall to wall: left, right, back, front. */
+const BOUNDS = { living: [-92, 92, -76, 66], bedroom: [-82, 82, -76, 78], kitchen: [-95, 95, -70, 76], attic: [-96, 96, -62, 62] }
+
 export const DEFS = [
   {
-    id: 'night', name: 'Midnight Prowl', place: 'Living room at night', look: 'night', curbs: ['#8a6bff', '#f6eeff'],
-    route: [[72, 34], [72, 8], [71, -18], [64, -42], [44, -52], [24, -46], [14, -28], [16, -6], [13, 14], [-3, 22], [-18, 11], [-19, -10], [-18, -32], [-32, -47], [-54, -46], [-68, -30], [-69, -6], [-60, 12], [-66, 30], [-56, 47], [-34, 49], [-8, 44], [18, 46], [44, 51], [62, 49]],
-    hide: ['SM_Ramp', 'SM_ToyBlock002'], tunnel: 441,
-    move: { SM_Table: [15.5, -2, 90], cattower: [-41, 20, 160], SM_RugA: [43, 5, 0], SM_RugA_Col: [43, 5, 0], SM_ToyBlock: [43, 2, 20], SM_ToyBlock001: [47, 8, -8], SM_ToyBlock003: [-46, -8, 30], SM_ToyBlock004: [34, -34, 33], SM_ToyBlock005: [2, 6, 5] },
-    props: [on('Ramp', 484, { color: '#5b4bd6' }), p('Mushroom', 58, 26), p('Mushroom', 46, -34, 0, { scale: 0.8 }), p('Mushroom', -4, 4, 0, { scale: 0.7 }), p('Mushroom', -36, -30), p('Mushroom', -80, 34, 0, { scale: 0.9 }), p('Mushroom', 0, 60, 0, { scale: 0.8 }), p('Mushroom', 0, -40),
-      p('BrickStack', 82, -50, 40), p('Ball', -80, -66), p('Domino', 30, 24, 20), p('Domino', 31.4, 27, 14), p('Domino', 32.2, 30, 5)],
+    id: 'night', name: 'Midnight Prowl', place: 'Bedroom at night', room: 'bedroom', curbs: ['#8a6bff', '#f6eeff'],
+    route: [[-36, 64], [-10, 65], [18, 65], [44, 60], [60, 44], [61, 26], [53, 13], [51, -1], [57, -16], [60, -34], [50, -50], [28, -54], [0, -54], [-28, -54], [-50, -50], [-54, -32], [-38, -20], [-14, -20], [6, -21], [19, -15], [20, -2], [8, 7], [-20, 4], [-44, 6], [-58, 20], [-64, 38], [-54, 56]],
+    props: [on('Ramp', 30, { color: '#5b4bd6' }), p('Mushroom', 8, 28), p('Mushroom', 28, -24, 0, { scale: 0.9 }), p('Mushroom', -28, -36, 0, { scale: 0.8 }), p('Mushroom', 72, 6, 0, { scale: 0.8 }),
+      p('Slipper', -22, 30, 25, { color: '#d9574a' }), p('Slipper', -15, 35, 48, { color: '#d9574a' }), p('Books', 34, 34, 20), p('Books', 28, 40, -30, { scale: 0.9 }), p('SM_ToyBlock', 2, 40, 20), p('Mug', -36, -8, 40, { color: '#ffc727' }), p('Ball', -70, -62, 0, { scale: 0.9 }), p('BrickStack', 70, -62, 30), p('Books', -4, -36, 80)],
   },
   {
-    id: 'kitchen', name: 'Kitchen Dash', place: 'Kitchen', look: 'kitchen', curbs: ['#1f5fa8', '#ffd34d'],
-    route: [[-40, 48], [-14, 48], [12, 48], [40, 47], [62, 38], [66, 18], [52, 4], [32, 2], [12, 0], [-10, 0], [-28, -6], [-30, -24], [-14, -34], [8, -31], [30, -27], [50, -30], [60, -42], [52, -56], [32, -59], [8, -56], [-22, -55], [-50, -56], [-66, -44], [-67, -20], [-54, -2], [-56, 14], [-67, 27], [-68, 40], [-58, 48]],
-    hide: [...BLOCKS, 'SM_Ramp', 'SM_Bookcase', 'Barrier_4', 'cattower', 'sofa', 'SM_Lamp', 'SM_RugA', 'SM_RugA_Col', 'SM_RugB', 'SM_RugB_Col', 'SM_Tunnel', 'SM_PictureA', 'SM_PictureB', 'SM_PictureC'],
-    move: { SM_Table: [0, 0, 0] },
-    props: [on('Ramp', 42, { color: '#e0a868' }), on('BoxTunnel', 408, { color: '#e8493f' }),
-      p('Fridge', -78, -71, 0, { color: '#e9f0ee' }), ...[-58, -36, -14, 8, 30, 52, 74].map(x => p('Counter', x, -72.3)), ...[-36, -14, 8, 30, 52].map(x => p('Cupboard', x, -73.6, 0, { y: 27 })),
-      p('Chair', -6, 17, 0, { color: '#d9574a' }), p('Chair', 8, 18, 12, { color: '#3f9fb8' }), p('Chair', -5, -17, 180, { color: '#3f9fb8' }), p('Chair', 8, -17, 172, { color: '#d9574a' }),
-      p('CerealA', 40, 24, 20, { color: '#d8392f' }), p('CerealB', 48, 21, -12, { color: '#7a4bc8' }), p('Milk', 34, 27, 30), p('Mug', 38, 17, 60, { color: '#ffc727' }),
-      p('Mug', -46, -34, 200, { color: '#2f8fd0' }), p('Sugar', -51, -27), p('Sugar', -44, -25, 40), p('Milk', -53, -36, -20), p('RollingPin', 50, -14, 14, { color: '#d8392f' }),
-      p('Orange', -34, 18), p('Orange', -37, 21), p('Orange', -34.6, 22.4), p('Apple', -30, 24), p('Apple', 78, 0), p('Orange', 80, 5), p('Orange', -82, 2), p('Apple', 28, -43), p('Orange', 24, -44), p('CerealB', 80, 56, -40, { color: '#4bae5a' }), p('CerealA', -83, 58, 40, { color: '#f28a1c' }), p('Milk', 72, 58, 10)],
+    id: 'kitchen', name: 'Kitchen Dash', place: 'Kitchen', room: 'kitchen', curbs: ['#1f5fa8', '#ffd34d'],
+    route: [[62, -48], [34, -48.5], [6, -48.5], [-22, -48], [-50, -49], [-74, -44], [-83, -26], [-82, 0], [-82, 28], [-79, 50], [-62, 62], [-38, 62], [-14, 62], [4, 57], [10, 46], [2, 35], [-12, 34], [-26, 38], [-44, 38], [-60, 32], [-64, 14], [-52, -2], [-30, -10], [-6, -8], [20, -7], [48, -7], [72, -8], [83, -22], [80, -40]],
+    props: [on('Ramp', 160, { color: '#e0a868' }), on('BoxTunnel', 497, { color: '#e8493f' }),
+      p('Chair', -46, 20, 180, { color: '#d9574a' }), p('Chair', -30, 20, 176, { color: '#3f9fb8' }), 
+      p('CerealA', -36, -30, 20, { color: '#d8392f' }), p('CerealB', -28, -27, -12, { color: '#7a4bc8' }), p('Milk', -42, -26, 30), p('Mug', -50, -30, 60, { color: '#ffc727' }), p('Sugar', -20, -32), p('Orange', -60, -28), p('Orange', -63, -25), p('Apple', -56, -24),
+      p('RollingPin', -14, 14, 14, { color: '#d8392f' }), p('Orange', -34, 5), p('Apple', -30, 8), p('Milk', 14, 70, 20), p('CerealB', -88, 70, 40, { color: '#4bae5a' }), p('Orange', 4, 10), p('Sugar', 60, 3, 30), p('Apple', 86, 4)],
   },
   {
-    id: 'playroom', name: 'Toy Box Rally', place: 'Playroom', look: 'playroom', curbs: ['#ffb400', '#22a7a0'],
-    route: [[70, -20], [70, 4], [68, 28], [52, 44], [30, 40], [20, 22], [30, 4], [44, -10], [40, -30], [20, -38], [2, -26], [-2, -4], [-4, 20], [-16, 40], [-38, 47], [-60, 42], [-70, 24], [-60, 6], [-40, 2], [-28, -14], [-38, -30], [-56, -33], [-69, -42], [-68, -54], [-54, -61], [-28, -61], [2, -60], [34, -61], [60, -56]],
-    hide: ['cattower', 'SM_Table', 'SM_RugA', 'SM_RugA_Col', 'SM_RugB', 'SM_RugB_Col', 'SM_Tunnel', 'sofa', 'SM_Lamp', 'SM_Ramp', 'SM_ToyBlock002'],
-    move: { SM_ToyBlock: [54, 14, 20], SM_ToyBlock001: [57, 11, -8], SM_ToyBlock003: [-82, -62, 30], SM_ToyBlock004: [24, -22, 33], SM_ToyBlock005: [82, 48, 5] },
-    props: [on('Arch', 128), on('Ramp', 498, { color: '#2f7fd1' }), on('Arch', 560),
-      p('Rings', -52, 24), p('Ball', 50, 24), p('Ball', -50, -47, 0, { scale: 0.7 }), p('Rings', 82, -70, 0, { scale: 0.9 }), p('BrickStack', 12, 44, 30), p('BrickStack', 24, -48, -14), p('Brick', 33, -49, 20, { color: '#4bae5a' }), p('Brick', 15, 52, 80, { color: '#ffc727' }), p('Brick', 54, -43, 60, { color: '#e8493f' }), p('Brick', 53, -38, 74, { color: '#2f7fd1' }),
-      p('Crayon', -14, -20, 35, { color: '#4bae5a' }), p('Crayon', -17, -15, 60, { color: '#7a4bc8' }), p('Crayon', -15, -5, 75, { color: '#f28a1c' }), ...[0, 1, 2, 3, 4, 5].map(i => p('Domino', -28 + i * 2.6, 10 + i * i * 0.35, -i * 9)),
-      p('BrickStack', -60, -72, 0), p('BrickStack', -18, -72.5, 6), p('Ball', 30, -72, 0, { scale: 0.8 }), p('BrickStack', 56, -72, -8), p('Crayon', 4, -73, 4, { color: '#f27fa8' }), p('Brick', -80, 56, 40, { color: '#2f7fd1' }), p('Ball', 82, 60, 0, { scale: 0.7 })],
+    id: 'playroom', name: 'Toy Box Rally', place: 'Attic playroom', room: 'attic', curbs: ['#ffb400', '#22a7a0'],
+    route: [[-52, 48], [-22, 48], [8, 48], [38, 48], [64, 46], [80, 34], [80, 14], [64, 8], [48, 18], [30, 26], [12, 18], [10, -2], [24, -14], [46, -14], [70, -14], [82, -28], [73, -42], [52, -45], [24, -45], [-4, -44], [-20, -34], [-19, -14], [-12, 6], [-15, 18], [-25, 24], [-36, 18], [-39, 4], [-40, -12], [-45, -32], [-62, -44], [-80, -34], [-82, -10], [-82, 16], [-74, 38]],
+    props: [on('Ramp', 66, { color: '#e8493f' }), on('Arch', 275), on('Arch', 372),
+      p('Tipi', -66, -10, 200, { color: '#e8604c' }), p('ToyChest', 89.5, -5, -90, { color: '#2f7fd1', scale: 0.8 }), p('Rings', 62, 28), p('Ball', -66, 22), p('BrickStack', 30, 6, 30), p('BrickStack', 46, -29, -14), p('Brick', 36, -30, 20, { color: '#4bae5a' }), p('Brick', 56, -30, 74, { color: '#ffc727' }),
+      p('Crayon', 0, 32, 35, { color: '#4bae5a' }), p('Crayon', -4, 36, 8, { color: '#7a4bc8' }), p('Crayon', 6, -28, 10, { color: '#f28a1c' }), ...[0, 1, 2, 3, 4].map(i => p('Domino', -29.5 + i * 0.5, -27 + i * 4.4, 84 + i * 5)), p('SM_ToyBlock', 44, 32, 20), p('SM_ToyBlock', -30, 36, 50), p('Ball', 88, -56, 0, { scale: 0.7 }), p('BrickStack', -88, -56, 40), p('SM_ToyBlock', 88, 56, 12)],
   },
 ]
 
@@ -82,23 +74,22 @@ function track(def) {
   }
   console.log(`${def.id.padEnd(9)} ${length.toFixed(0)} m, ${n} points, tightest corner ${tightest.toFixed(1)} m, closest neighbours ${closest.toFixed(1)} m`, [...new Set(problems)].slice(0, 6))
   const xs = centre.map(c => c[0]), zs = centre.map(c => c[1]), low = [Math.min(...xs), Math.min(...zs)], high = [Math.max(...xs), Math.max(...zs)]
-  const place = (part, [x, z, yaw]) => [part, { at: [x, z], yaw }]
   /** A place on the road, metres past the finish line. */
   const road = metres => { const i = 9 + Math.round((metres * n) / length), [a, b] = [at(i - 1), at(i + 1)]; return [r(at(i)[0]), r(at(i)[1]), r((-Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI)] }
   const bends = metres => { const i = 9 + Math.round((metres * n) / length), turn = k => Math.atan2(at(i + k + 1)[1] - at(i + k)[1], at(i + k + 1)[0] - at(i + k)[0]); return Math.abs(((turn(4) - turn(-4) + 9.42478) % 6.28319) - 3.14159) * 57.3 }
   const props = def.props.map(({ along, ...o }) => { if (along === undefined) return o; const [x, z, yaw] = road(along); console.log(`   ${o.model} at ${along} m: ${x.toFixed(0)}, ${z.toFixed(0)}; the road bends ${bends(along).toFixed(0)} degrees round it`); return { ...o, at: [x, 0, z], yaw } })
   return {
-    id: def.id, name: def.name, place: def.place, look: def.look, curbs: def.curbs, halfWidth: HALF, length: r(length), laps: 3, gateReach: 12, offTrackDistance: 13,
+    id: def.id, name: def.name, place: def.place, room: { file: def.room, hide: [], move: {} }, bounds: BOUNDS[def.room], curbs: def.curbs, halfWidth: HALF, length: r(length), laps: 3, gateReach: 12, offTrackDistance: 13,
     start: { position: [r(at(4)[0]), 0, r(at(4)[1])], yawDegrees: r((-Math.atan2(at(5)[1] - at(3)[1], at(5)[0] - at(3)[0]) * 180) / Math.PI) },
     grid: first.grid, gates: Array.from({ length: 12 }, (_, g) => at(9 + Math.round((g * n) / 12)).map(r)), centre: centre.map(c => c.map(r)),
     map: { centre: [r((low[0] + high[0]) / 2), r((low[1] + high[1]) / 2)], scalePerMetre: r(0.86 / Math.max(high[0] - low[0], high[1] - low[1]) * 1e3) / 1e3 },
-    room: { hide: def.hide, move: Object.fromEntries([...Object.entries(def.move).map(([k, v]) => place(k, v)), ...(def.tunnel ? [place('SM_Tunnel', road(def.tunnel))] : []), ...['SM_StartGate', 'SM_StartLine'].map(k => place(k, [r(at(9)[0]), r(at(9)[1]), r((-heading * 180) / Math.PI)]))]) }, props,
+    props: [...props, ...['SM_StartGate', 'SM_StartLine'].map(model => ({ model, at: [r(at(9)[0]), model === 'SM_StartLine' ? 0.012 : 0, r(at(9)[1])], yaw: r((-heading * 180) / Math.PI) }))],
   }
 }
 
 const { about: _, ...living } = first
 delete living.map.image // the game draws its maps itself
-const tracks = [{ id: 'living', name: 'Sunny Side', place: 'Living room', look: 'day', curbs: null, ...living, room: { hide: [], move: {} }, props: [] }, ...DEFS.map(track)]
+const tracks = [{ id: 'living', name: 'Sunny Side', place: 'Living room', curbs: null, ...living, room: { file: 'living', hide: [], move: {} }, bounds: BOUNDS.living, props: [] }, ...DEFS.map(track)]
 writeFileSync(new URL('tracks.json', DATA), JSON.stringify({ about: 'Made by tools/make_tracks.mjs. Metres; points are [x, z] on the floor, in driving order.', tracks }))
 
 // --- a picture of every route from above, to plan with
@@ -108,7 +99,7 @@ if (process.argv.includes('--plot')) {
     const dot = (x, z, size, c) => { for (let a = -size; a <= size; a++) for (let b = -size; b <= size; b++) { const u = Math.round((x + 100) * S + a), v = Math.round((z + 85) * S + b); if (u >= 0 && u < W && v >= 0 && v < H) all.set(c, (q * H + v) * (W * 3 + 1) + 1 + u * 3) } }
     for (let v = 0; v < H; v++) all[(q * H + v) * (W * 3 + 1)] = 0
     t.centre.forEach((c, i) => { for (let k = 0; k < 4; k++) { const n = t.centre[(i + 1) % t.centre.length]; dot(c[0] + ((n[0] - c[0]) * k) / 4, c[1] + ((n[1] - c[1]) * k) / 4, 21, [250, 215, 150]) } })
-    for (const [name, f] of Object.entries(room.room)) {
+    for (const [name, f] of Object.entries(room[t.room.file])) {
       if (t.room.hide.includes(name)) continue
       const m = t.room.move[name], a = m ? (m.yaw * Math.PI) / 180 : (f.yaw * Math.PI) / 180, [ox, oz] = m ? m.at : f.at
       for (const [x, z] of f.points) dot(ox + x * Math.cos(a) + z * Math.sin(a), oz - x * Math.sin(a) + z * Math.cos(a), 1, [90, 70, 60])

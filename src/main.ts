@@ -6,7 +6,7 @@ import { Gates } from './game/gates.ts'
 import { Controls } from './game/input.ts'
 import { catGlow } from './game/fur.ts'
 import { type CatLook, loadKarts } from './game/kartView.ts'
-import { loadRoom } from './game/room.ts'
+import { loadRooms } from './game/room.ts'
 import { Sound } from './game/sound.ts'
 import { Stats } from './game/stats.ts'
 import { loadRecords, loadSettings, saveRecords, saveSettings, type Settings } from './game/store.ts'
@@ -32,8 +32,8 @@ async function main() {
   let loaded = 0
   const jobs = 7, step = <T>(p: Promise<T>) => p.then(v => { el('loading-bar').style.transform = `scaleX(${++loaded / jobs})`; return v })
   const tuningJob = step(json<KartTuning>('data/kart.json')), catsJob = step(json<{ cats: CatLook[] }>('data/cats.json'))
-  const [tuning, { cats }, { tracks }, solidRoom, solidProps, room, views] = await Promise.all([
-    tuningJob, catsJob, step(json<{ tracks: TrackPlan[] }>('data/tracks.json')), step(bytes('models/room_collision.glb').then(readParts)), step(bytes('models/props.glb').then(readParts)), step(loadRoom(sharpness)),
+  const [tuning, { cats }, { tracks }, solidProps, room, views] = await Promise.all([
+    tuningJob, catsJob, step(json<{ tracks: TrackPlan[] }>('data/tracks.json')), step(Promise.all(['props', 'common'].map(n => bytes(`models/${n}.glb`).then(readParts))).then(a => a.flat())), step(loadRooms(sharpness)),
     step(Promise.all([tuningJob, catsJob]).then(([t, c]) => loadKarts(c.cats, t, sharpness))),
   ])
 
@@ -51,17 +51,20 @@ async function main() {
   const courses = new Map<string, Course>()
   let track = tracks.find(t => t.id === settings.track) ?? tracks[0], course: Course, records = loadRecords(track.id)
   async function useTrack(next: TrackPlan) {
-    const ready = courses.get(next.id) ?? (await buildCourse(next, tuning, solidRoom, solidProps))
+    const { file } = next.room, [ready, glowOfCats] = await Promise.all([
+      courses.get(next.id) ?? bytes(file === 'living' ? 'models/room_collision.glb' : `models/room_${file}.glb`).then(readParts).then(parts => buildCourse(next, tuning, parts, solidProps)),
+      room.arrange(next, scene),
+    ])
     courses.set(next.id, ready)
     course = ready
     track = next
     settings.track = next.id
     records = loadRecords(next.id)
     chase.world = course.world
-    catGlow.value = room.arrange(next, scene)
+    catGlow.value = glowOfCats
     gates.use(next)
   }
-  await useTrack(track)
+  await step(useTrack(track))
 
   if (!cats.some(c => c.id === settings.cat)) settings.cat = cats[0].id
 

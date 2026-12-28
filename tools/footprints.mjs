@@ -1,14 +1,14 @@
 // Where things touch the lowest metre and a half, for the plans of make_tracks.mjs --plot. Reads raw/models, writes raw/footprints.json.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 const out = {}
-for (const [key, file] of [['room', 'room_collision'], ['props', 'props']]) {
+for (const [key, file] of [['living', 'room_collision'], ['kitchen', 'room_kitchen'], ['bedroom', 'room_bedroom'], ['attic', 'room_attic'], ['props', 'props'], ['props', 'common']]) {
   const path = new URL(`../raw/models/${file}.glb`, import.meta.url)
   if (!existsSync(path)) continue
-  const b = readFileSync(path), l = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + l)), res = (out[key] = {})
+  const b = readFileSync(path), l = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + l)), res = (out[key] ??= {})
   const f = (acc, i, k) => { const a = j.accessors[acc], v = j.bufferViews[a.bufferView]; return b.readFloatLE(28 + l + (v.byteOffset ?? 0) + (a.byteOffset ?? 0) + i * 12 + k * 4) }
   const ix = (acc, i) => { const a = j.accessors[acc], v = j.bufferViews[a.bufferView], o = 28 + l + (v.byteOffset ?? 0) + (a.byteOffset ?? 0); return a.componentType === 5125 ? b.readUInt32LE(o + i * 4) : b.readUInt16LE(o + i * 2) }
   const visit = (n, name) => {
-    if (n.mesh === undefined || /Curb|Floor|Walls|Barrier_[0-3]|Rug/.test(n.name)) return
+    if (n.mesh === undefined || /Curb|Floor|SM_Walls|Barrier_[0-3]|Rug|^Air|StartLine/.test(n.name)) return
     const [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], yaw = Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + z * z)), s = n.scale ?? [1, 1, 1], t = n.translation ?? [0, 0, 0], cells = new Set()
     for (const p of j.meshes[n.mesh].primitives) for (let i = 0; i < j.accessors[p.indices].count; i += 3) {
       const c = [0, 1, 2].map(k => [0, 1, 2].map(q => f(p.attributes.POSITION, ix(p.indices, i + k), q) * s[q] + (q === 1 ? t[1] : 0)))

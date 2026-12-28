@@ -1,6 +1,6 @@
 """Turns the Cat Cart (Unreal) source art into files a browser can load. Reads catcart, writes only to nyankart/assets and nyankart/raw.
 
-    blender -b --factory-startup -P tools/convert_assets.py -- kart|cat|fur|tips|room|textures [more groups]
+    blender -b --factory-startup -P tools/convert_assets.py -- kart|cat|fur|tips|room|common|textures [more groups]
 
 Models come out as GLB in metres, +Y up, the kart and cats facing +X. Positions convert from Blender as (x, y, z) -> (x, z, -y).
 """
@@ -419,6 +419,18 @@ def room():
         bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, 10))
         bpy.context.object.name, bpy.context.object.scale = f"Barrier_{i}", (sx, sy, 20)
     save("models/room_collision.glb", export_materials="NONE", export_normals=False, export_texcoords=False)
+
+
+def common():
+    """The pieces of the living room that every track needs, each on its own at the origin."""
+    R = read(f"{EXP}/room/room.json")
+    clear()
+    for n in ("SM_StartGate", "SM_StartLine", "SM_ToyBlock"):
+        fbx(f"{EXP}/room/{n}.fbx", n, THIN.get(n, 1.0))
+    for n, p in R["palette"].items():
+        if n in bpy.data.materials:
+            paint(n, p["color"], p["roughness"], p["metallic"])
+    save("models/common.glb")
 
 
 def textures():

@@ -29,7 +29,8 @@ function write(key: string, value: object) {
 
 export const loadSettings = () => read('nyankart.settings', DEFAULTS)
 export const saveSettings = (s: Settings) => write('nyankart.settings', s)
-/** Best times are kept for every track. The first track keeps the name it had when it was the only one. */
-const recordsOf = (track: string) => (track === 'living' ? 'nyankart.records' : `nyankart.records.${track}`)
+/** Best times are kept for every track. The first track keeps the name it had when it was the only one;
+ * the others got the 2 when they moved to rooms of their own, because times on the old routes don't compare. */
+const recordsOf = (track: string) => (track === 'living' ? 'nyankart.records' : `nyankart.records.${track}.2`)
 export const loadRecords = (track: string) => read<Records>(recordsOf(track), { bestLap: 0, bestRace: 0 })
 export const saveRecords = (track: string, r: Records) => write(recordsOf(track), r)

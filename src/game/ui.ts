@@ -219,7 +219,7 @@ export class UI {
       dot(this.dots[i + 1], !!r, r?.kart.x, r?.kart.z, r ? this.look(r).mapColor : '')
     }
     text('count', racing && race.countdown > 0 ? String(Math.ceil(race.countdown - 1e-9)) : '')
-    text('note', me.wrongWayTime > 0.8 && racing ? 'Wrong way!' : racing && race.countdown <= 0 && me.offTrack && !me.finished ? 'Follow the white dot on the map' : note)
+    text('note', me.wrongWayTime > 0.8 && racing ? 'Wrong way!' : racing && race.countdown <= 0 && me.offTrack && !me.finished ? 'Follow the white dot on the map' : racing && me.missed ? 'You missed a checkpoint: press R' : note)
   }
 
   results(race: Race, me: Racer, records: Records, record: boolean) {

@@ -44,10 +44,13 @@ export interface Prop { model: string; at: [number, number, number]; yaw: number
 
 /** A track with everything that belongs to it: its route, how the room is arranged, and its look. */
 export interface TrackPlan extends TrackData {
-  id: string; name: string; place: string; look: string; length: number
+  id: string; name: string; place: string; length: number
+  /** From wall to wall: left, right, back, front. */
+  bounds: [number, number, number, number]
   /** The two colours of the kerbs. null keeps the ones that are part of the room. */
   curbs: [string, string] | null
-  room: { hide: string[]; move: Record<string, { at: [number, number]; yaw: number }> }
+  /** Which room it runs through, and what is put away or moved there. */
+  room: { file: string; hide: string[]; move: Record<string, { at: [number, number]; yaw: number }> }
   props: Prop[]
 }
 

@@ -169,6 +169,6 @@ function fur() {
   w.save('cat_fur.glb', { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: meshes.map((_, i) => i) }], nodes: meshes.map((m, i) => ({ name: m.name, mesh: i })), meshes }, bytes)
 }
 
-const JOBS = { props: () => ordinary('props.glb'), kart: () => ordinary('kart.glb'), cat: () => ordinary('cat.glb'), cat_wear: () => ordinary('cat_wear.glb'), room: () => ordinary('room.glb', { tolerance: 0.001, uvBits: 13 }), room_collision: () => ordinary('room_collision.glb', { exact: true }), cat_fur: fur }
+const JOBS = { common: () => ordinary('common.glb', { tolerance: 0.0005, uvBits: 13 }), ...Object.fromEntries(['kitchen', 'bedroom', 'attic'].map(n => [`room_${n}`, () => ordinary(`room_${n}.glb`, { tolerance: 0.0005, uvBits: 13 })])), props: () => ordinary('props.glb', { uvBits: 13 }), kart: () => ordinary('kart.glb'), cat: () => ordinary('cat.glb'), cat_wear: () => ordinary('cat_wear.glb'), room: () => ordinary('room.glb', { tolerance: 0.001, uvBits: 13 }), room_collision: () => ordinary('room_collision.glb', { exact: true }), cat_fur: fur }
 for (const [name, run] of Object.entries(JOBS))
   if (process.argv.length < 3 || process.argv.includes(name)) existsSync(new URL(name === 'cat_fur' ? 'cat_fur_near.glb' : `${name}.glb`, RAW)) ? run() : console.log(`${name}: not in raw/models, run convert_assets.py first`)

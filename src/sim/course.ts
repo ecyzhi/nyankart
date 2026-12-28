@@ -54,11 +54,12 @@ export async function buildCourse(track: TrackPlan, tuning: KartTuning, room: Pa
     for (let k = 0; k < i.length; k++) indices.push(base + i[k])
   }
   for (const p of room) {
-    if (track.room.hide.includes(p.name) || (track.curbs && p.name.startsWith('SM_Curb'))) continue
+    if (p.name.startsWith('Air') || track.room.hide.includes(p.name) || (track.curbs && p.name.startsWith('SM_Curb'))) continue
     const to = track.room.move[p.name], m = p.matrix, size = (c: number) => Math.hypot(m[c], m[c + 1], m[c + 2])
     add(p.vertices, p.indices, to ? stand(to.at[0], m[13], to.at[1], to.yaw, [size(0), size(4), size(8)]) : m)
   }
   for (const o of track.props) {
+    if (o.model === 'SM_StartLine') continue // only painted on
     const p = props.find(q => q.name === o.model), s = o.scale ?? 1
     if (!p) throw new Error(`There is no prop called ${o.model}`)
     add(p.vertices, p.indices, stand(...o.at, o.yaw, [s, s, s]))

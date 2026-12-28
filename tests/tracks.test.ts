@@ -61,7 +61,7 @@ for (const plan of plans) {
       for (let i = 0; i < 60 / STEP; i++) {
         if (i % 25 === 0) [gas, steer, drift] = [r() < 0.85 ? 1 : -1, r() * 2 - 1, r() < 0.3]
         stepKart(k, still >= 2 ? { gas: -1, steer, drift: false } : { gas, steer, drift }, tuning, world)
-        assert.ok(Math.abs(k.x) < 92 && k.z > -76 && k.z < 66 && k.y > 0.3 && k.y < 45, `seed ${seed}: at ${k.x} ${k.y} ${k.z}`)
+        assert.ok(k.x > plan.bounds[0] && k.x < plan.bounds[1] && k.z > plan.bounds[2] && k.z < plan.bounds[3] && k.y > 0.3 && k.y < 45, `seed ${seed}: at ${k.x} ${k.y} ${k.z}`)
         if (i % 60 === 0) { still = Math.hypot(k.x - x, k.z - z) < 0.15 ? still + 1 : 0; longest = Math.max(longest, still); [x, z] = [k.x, k.z] }
       }
       assert.ok(longest < 5, `seed ${seed}: stuck for ${longest} s near ${k.x.toFixed(0)} ${k.z.toFixed(0)}`)

@@ -9,6 +9,8 @@ export interface Racer {
   /** Which cat drives. */
   cat: string
   kart: KartState
+  /** Drove past its next checkpoint without going through it. */
+  missed: boolean
   /** Drives itself: a rival, or a player who has finished. */
   bot: boolean
   /** How far right of the middle a bot likes to drive, metres. */
@@ -63,7 +65,7 @@ export function createRace(course: Course, entries: Entry[], mode: Race['mode'],
     const place = entries.length === 1 ? startPlace(track) : gridPlace(track, (i + entries.length - 1) % entries.length)
     return {
       ...e, kart: kartAt(place, tuning), laneNow: e.lane, pace: 1, stuckTime: 0, reverseTime: 0, lostTime: 0, tries: 0, burstWait: random(race, 5, 12),
-      trackIndex: 4, offTrack: false, wrongWayTime: 0, nextGate: 0, gatesPassed: 0, progress: 0, place: i + 1,
+      trackIndex: 4, missed: false, offTrack: false, wrongWayTime: 0, nextGate: 0, gatesPassed: 0, progress: 0, place: i + 1,
       lap: 0, lapTime: 0, raceTime: 0, lastLap: 0, bestLap: 0, finished: false, finishTime: 0, respawn: place,
     }
   })
@@ -110,6 +112,8 @@ function follow(r: Racer, { track }: Course) {
   r.offTrack = distance > track.offTrackDistance
   const wrong = !r.offTrack && Math.abs(k.speed) > 3 && Math.cos(direction(track, index, 2) - k.heading) * Math.sign(k.speed) < -0.35
   r.wrongWayTime = wrong ? r.wrongWayTime + STEP : 0
+  const n = track.centre.length, past = (index - gatePoint(track, r.nextGate) + n) % n
+  r.missed = r.gatesPassed > 0 && !r.finished && past > 9 && past < n / 2
   // a hundred for every checkpoint, less the metres still to go to the next one
   if (!r.finished) r.progress = 100 * r.gatesPassed - Math.hypot(k.x - gx, k.z - gz)
 }
@@ -181,7 +185,7 @@ function think(race: Race, r: Racer, course: Course): KartInput {
       r.tries++
     }
   }
-  r.lostTime = r.offTrack ? r.lostTime + STEP : 0
+  r.lostTime = r.offTrack || r.missed ? r.lostTime + (r.missed ? 4 : 1) * STEP : 0
   if (r.tries > 3 || r.lostTime > 4) {
     putBack(race, race.racers.indexOf(r), course)
     return IDLE
