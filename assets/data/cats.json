@@ -5,7 +5,10 @@
    "id": "grey",
    "name": "Grey",
    "coat": "textures/cats/coat_grey.webp",
-   "eyes": "#F0820F",
+   "eyes": [
+    "#F0820F",
+    "#F0820F"
+   ],
    "lids": [
     "#928A89",
     "#928A89"
@@ -33,7 +36,10 @@
    "id": "ginger",
    "name": "Ginger",
    "coat": "textures/cats/coat_ginger.webp",
-   "eyes": "#C8701E",
+   "eyes": [
+    "#C8701E",
+    "#C8701E"
+   ],
    "lids": [
     "#EC9E50",
     "#EC9E50"
@@ -61,7 +67,10 @@
    "id": "ragdoll",
    "name": "Ragdoll",
    "coat": "textures/cats/coat_ragdoll.webp",
-   "eyes": "#5DB5E6",
+   "eyes": [
+    "#5DB5E6",
+    "#5DB5E6"
+   ],
    "lids": [
     "#C4AD9A",
     "#C4AD9A"
@@ -92,7 +101,10 @@
    "id": "calico",
    "name": "Calico",
    "coat": "textures/cats/coat_calico.webp",
-   "eyes": "#8FB53C",
+   "eyes": [
+    "#8FB53C",
+    "#8FB53C"
+   ],
    "lids": [
     "#5E4A3C",
     "#EC9C48"
@@ -117,6 +129,74 @@
     "marking": "#2C201B",
     "patch": "#EC9C48",
     "white": "#FBF4EB"
+   }
+  },
+  {
+   "id": "tuxedo",
+   "name": "Tuxedo",
+   "coat": "textures/cats/coat_tuxedo.webp",
+   "eyes": [
+    "#D9B21F",
+    "#D9B21F"
+   ],
+   "lids": [
+    "#2F2A28",
+    "#2F2A28"
+   ],
+   "portrait": "ui/face_tuxedo.webp",
+   "skill": 0.98,
+   "lane": -0.8,
+   "mapColor": "#9A6BEA",
+   "kart": {
+    "paint": "#7A4BC8",
+    "stripe": {
+     "color": "#FFF1D8",
+     "halfWidth": 0.07
+    },
+    "hub": "#FFF1D8",
+    "rim": null
+   },
+   "fur": {
+    "shade": "textures/cats/masks/shade_bicolour.webp",
+    "pattern": "textures/cats/masks/pattern_bicolour.webp",
+    "base": "#2A2624",
+    "marking": "#1E1A19",
+    "patch": "#2A2624",
+    "white": "#FAF6F0"
+   }
+  },
+  {
+   "id": "snow",
+   "name": "Snow",
+   "coat": "textures/cats/coat_snow.webp",
+   "eyes": [
+    "#4FA9E8",
+    "#E79A1E"
+   ],
+   "lids": [
+    "#F3EFEA",
+    "#F3EFEA"
+   ],
+   "portrait": "ui/face_snow.webp",
+   "skill": 0.975,
+   "lane": 3,
+   "mapColor": "#FF8FB8",
+   "kart": {
+    "paint": "#F27FA8",
+    "stripe": {
+     "color": "#FFFFFF",
+     "halfWidth": 0.09
+    },
+    "hub": "#FFFFFF",
+    "rim": null
+   },
+   "fur": {
+    "shade": "textures/cats/masks/shade_plain.webp",
+    "pattern": "textures/cats/masks/pattern_plain.webp",
+    "base": "#FBF9F5",
+    "marking": "#F1ECE6",
+    "patch": "#FBF9F5",
+    "white": "#FFFFFF"
    }
   }
  ]

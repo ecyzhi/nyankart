@@ -1,0 +1,12 @@
+{
+  "Tuxedo": {
+    "look": { "pattern": "Bicolour", "base": "2A2624", "marking": "1E1A19", "patch": "2A2624", "white": "FAF6F0", "eyes": ["D9B21F", "D9B21F"], "nose": "3A2C2B", "pads": "D98F8A" },
+    "kart": { "paint": "7A4BC8", "stripe": { "color": "FFF1D8", "halfWidth": 0.07 }, "hub": "FFF1D8", "rim": null, "map": "9A6BEA", "lane": -0.8, "skill": 0.98 },
+    "lids": ["2F2A28", "2F2A28"]
+  },
+  "Snow": {
+    "look": { "pattern": "Plain", "base": "FBF9F5", "marking": "F1ECE6", "patch": "FBF9F5", "white": "FFFFFF", "eyes": ["4FA9E8", "E79A1E"], "nose": "F09A9A", "pads": "F0A09A" },
+    "kart": { "paint": "F27FA8", "stripe": { "color": "FFFFFF", "halfWidth": 0.09 }, "hub": "FFFFFF", "rim": null, "map": "FF8FB8", "lane": 3.0, "skill": 0.975 },
+    "lids": ["F3EFEA", "F3EFEA"]
+  }
+}

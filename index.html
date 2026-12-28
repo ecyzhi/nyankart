@@ -38,7 +38,7 @@
 
     <section id="choose" class="side" aria-labelledby="choose-title" hidden>
       <h2 id="choose-title">Choose your cat</h2>
-      <p>They all drive the same. The other three race against you.</p>
+      <p>They all drive the same. Up to five others race against you.</p>
       <div id="cards"></div>
       <button type="button" id="chosen" class="main">Done</button>
     </section>
@@ -74,6 +74,7 @@
         <h2 id="settings-title">Settings</h2>
         <h3>Race</h3>
         <label>Rivals <select name="rivals"><option value="none">None</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+        <label>Number of rivals <select name="rivalCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
         <h3>Picture</h3>
         <label>Quality <select name="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
         <label>View width <input name="viewWidth" type="range" min="0" max="100" step="5" /><output></output></label>

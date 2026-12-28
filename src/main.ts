@@ -75,13 +75,14 @@ async function main() {
   let race: Race, before: KartState[] = [], inputs: KartInput[] = [], clock = 0, driveTime = 0, note = '', noteTime = 0
   const say = (words: string, seconds: number) => { note = words; noteTime = seconds }
 
-  /** The player gets the chosen cat. Every rival keeps its own, and the one whose cat was taken gets the first cat instead. */
+  /** The player gets the chosen cat. The rivals are drawn from the others, so with fewer than five they differ from race to race. */
   function setUp(mode: Race['mode'], rivals: boolean) {
     const mine = cats.find(c => c.id === settings.cat)!
     const entries: Entry[] = [{ cat: mine.id, skill: mine.skill, lane: 0, bot: options.has('auto') }]
-    if (rivals) for (const c of cats.slice(1)) {
-      const driver = c === mine ? cats[0] : c
-      entries.push({ cat: driver.id, skill: driver.skill, lane: c.lane, bot: true })
+    if (rivals) {
+      const others = cats.filter(c => c !== mine).map(c => ({ c, order: Math.random() })).sort((a, b) => a.order - b.order)
+      const count = Math.min(Number(settings.rivalCount) || 5, track.grid.slots.length - 1)
+      for (const { c } of others.slice(0, count)) entries.push({ cat: c.id, skill: c.skill, lane: c.lane, bot: true })
     }
     race = createRace(course, entries, mode, settings.rivals === 'none' ? 'normal' : settings.rivals, Date.now())
     before = race.racers.map(r => ({ ...r.kart }))

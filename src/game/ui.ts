@@ -18,7 +18,7 @@ export function clock(seconds: number) {
   const c = Math.floor(seconds * 100 + 1e-6), two = (n: number) => String(n).padStart(2, '0')
   return `${two(Math.floor(c / 6000))}:${two(Math.floor(c / 100) % 60)}.${two(c % 100)}`
 }
-const PLACES = ['', '1st', '2nd', '3rd', '4th']
+const PLACES = ['', '1st', '2nd', '3rd', '4th', '5th', '6th']
 
 export interface Actions {
   race(): void; roam(): void; choose(): void; resume(): void; restart(): void; menu(): void; back(): void
@@ -78,7 +78,7 @@ export class UI {
 
     const map = el('map')
     map.style.backgroundImage = `url("${url(track.map.image)}")`
-    this.dots = Array.from({ length: 5 }, (_, i) => {
+    this.dots = Array.from({ length: track.grid.slots.length + 1 }, (_, i) => {
       const d = document.createElement('i')
       d.className = i === 0 ? 'gate' : i === 1 ? 'me' : ''
       map.append(d)
@@ -166,7 +166,7 @@ export class UI {
       if (color) d.style.background = color
     }
     dot(this.dots[0], racing, ...this.track.gates[me.nextGate])
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < this.dots.length - 1; i++) {
       const r = race.racers[i]
       dot(this.dots[i + 1], !!r, r?.kart.x, r?.kart.z, r ? this.look(r).mapColor : '')
     }
@@ -188,6 +188,7 @@ export class UI {
   standings(race: Race) {
     const list = el('standings')
     list.hidden = race.racers.length === 1
+    while (list.children.length > race.racers.length) list.lastChild!.remove()
     race.racers.slice().sort((a, b) => a.place - b.place).forEach((r, i) => {
       const row = list.children[i] ?? list.appendChild(Object.assign(document.createElement('li'), { innerHTML: '<i></i><b></b><span></span>' }))
       const [dot, name, when] = row.children as unknown as HTMLElement[]

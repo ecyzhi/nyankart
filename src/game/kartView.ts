@@ -6,7 +6,7 @@ import { model, url } from './files.ts'
 import { type Coat, type FurCoats, loadFur, skinUnderFur } from './fur.ts'
 
 export interface CatLook {
-  id: string; name: string; coat: string; eyes: string; lids: [string, string]; portrait: string; mapColor: string; skill: number; lane: number
+  id: string; name: string; coat: string; eyes: [string, string]; lids: [string, string]; portrait: string; mapColor: string; skill: number; lane: number
   fur: Coat
   kart: { paint: string | null; stripe: { color: string; halfWidth: number } | null; hub: string | null; rim: string | null }
 }
@@ -116,7 +116,7 @@ export class KartView {
         skinUnderFur(skin, furs.parts, this.face, o.name === 'Head')
         o.material = skin
       }
-      else if (m.name === 'CatEye') o.material = eyeMaterial(look.eyes, look.lids[o.name === 'EyeL' ? 0 : 1], o.name === 'EyeL', this.face)
+      else if (m.name === 'CatEye') o.material = eyeMaterial(look.eyes[o.name === 'EyeL' ? 0 : 1], look.lids[o.name === 'EyeL' ? 0 : 1], o.name === 'EyeL', this.face)
       else if (m.name === 'K_Paint') o.material = wheel ? lacquer(m, look.kart.hub) : lacquer(m, look.kart.paint, body ? look.kart.stripe : null)
       else if (m.name === 'K_Cream') o.material = lacquer(m, null)
       else if (m.name === 'K_Trim' && body && look.kart.rim) (o.material = m.clone()).color.set(look.kart.rim)

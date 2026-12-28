@@ -181,7 +181,8 @@ def cat_tree(prefix, fmt, ratios, info, wrap=True):
 
 
 def cat():
-    looks, info = read(f"{SRC}/looks.json"), read(f"{EXP}/cat2/cat.json")
+    looks = {**read(f"{SRC}/looks.json"), **{n: c["look"] for n, c in read(os.path.join(os.path.dirname(os.path.abspath(__file__)), "extra_cats.json")).items()}}
+    info = read(f"{EXP}/cat2/cat.json")
     clear()
     N = 2048                                                                     # the coat map has many small islands: any smaller and colours leak across their edges
     parts_map = raw(f"{EXP}/cat2/T_Cat_Parts.png", N)
@@ -199,7 +200,7 @@ def cat():
         skins[n] = write(f"textures/cats/coat_{n.lower()}.webp", srgb(np.clip(c, 0, 1)).astype(np.float32))
         E = 256                                                                 # the painted eye, seen from the front
         y, z = np.meshgrid(np.linspace(-1, 1, E), np.linspace(-1, 1, E))
-        r, iris = np.hypot(y, z), rgb(l["eyes"])
+        r, iris = np.hypot(y, z), rgb(l["eyes"] if isinstance(l["eyes"], str) else l["eyes"][0])
         e = np.ones((E, E, 3)) * 0.85
         e = e + (iris * (0.75 + 0.5 * np.clip(-z, -0.5, 1))[..., None] - e) * (1 - step(0.89, 0.93, r))
         e = e + (np.array([0.004, 0.004, 0.005]) - e) * (1 - step(0.67, 0.71, r))
@@ -426,7 +427,7 @@ def textures():
         if not f.startswith("T_Picture"):
             write(f"textures/surfaces/{f[2:-4].replace('_D', '_detail').replace('_N', '_normal')}.webp", raw(f"{EXP}/room/tex/{f}", 1024)[..., :3], 76)
     for f in sorted(os.listdir(f"{EXP}/ui")):
-        if f.endswith(".png"):
+        if f.endswith(".png") and not f.startswith("T_Face"):                    # the portraits were photographed in the web game, so all six match
             i = picture(f"{EXP}/ui/{f}")
             i.pixels[0]                                                          # makes Blender read the file before it gets a new name
             i.file_format, i.filepath_raw = "WEBP", out(f"ui/{f[2:-4].lower()}.webp")

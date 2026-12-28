@@ -1,6 +1,6 @@
 # Nyankart
 
-A cat kart racer for the browser, based on the Unreal game in `D:\repos\catcart`. You race three other cats over three laps of the living room, or drive around freely. The cats have layered fur. Multiplayer comes later.
+A cat kart racer for the browser, based on the Unreal game in `D:\repos\catcart`. You race up to five other cats over three laps of the living room, or drive around freely. The cats have layered fur. Multiplayer comes later.
 
 Built with TypeScript, three.js (drawing), Rapier (collisions) and Vite.
 
@@ -12,7 +12,7 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints. `npm test` checks the driving and whole races, `npm run build` makes the files to upload in `dist`. Add `?cat=ginger`, `ragdoll` or `calico` to the address for another cat, and `?auto` to let the cat drive itself. **F3** shows a line of diagnostics along the top.
+Then open the address it prints. `npm test` checks the driving and whole races, `npm run build` makes the files to upload in `dist`. Add `?cat=ginger`, `ragdoll`, `calico`, `tuxedo` or `snow` to the address for another cat, and `?auto` to let the cat drive itself. **F3** shows a line of diagnostics along the top.
 
 ## Code
 
@@ -42,6 +42,10 @@ Then open the address it prints. `npm test` checks the driving and whole races, 
 - The shapes are compressed (EXT_meshopt_compression), so a viewer needs meshopt support to open them.
 - `room.glb` is the whole placed room. Its materials are plain colours; `surfaces.json` says how to add the textures. The floor boards are a shader in `reference/unreal/world_materials.py`.
 - `room_collision.glb` holds only the solid things, plus invisible walls, for a physics mesh.
+
+## Adding a cat
+
+Add it to `tools/extra_cats.json`, then run the converter below for `cat`, both `node` scripts, and make a portrait `assets/ui/face_<name>.webp`. A race holds as many cats as `grid.slots` in `track.json` has places: six.
 
 ## Making the assets again
 

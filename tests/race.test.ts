@@ -26,11 +26,11 @@ test('nobody moves before Go, which comes after three seconds', () => {
   assert.deepEqual(first.map(e => e.type), ['beep', 'beep'])
   race.racers.forEach((r, i) => assert.ok(Math.abs(r.kart.x - before[i]) < 0.01))
   assert.ok(run(race, 0.2, FULL).some(e => e.type === 'go'))
-  assert.equal(race.racers[0].place, 4, 'the player starts at the back')
+  assert.equal(race.racers[0].place, 6, 'the player starts at the back')
 })
 
 for (const level of ['easy', 'normal', 'hard'] as RivalLevel[])
-  test(`four self-driving cats finish three laps (${level})`, () => {
+  test(`six self-driving cats finish three laps (${level})`, () => {
     let resets = 0, closest = Infinity
     for (let seed = 1; seed <= 4; seed++) {
       const race = createRace(course, entries(true), 'race', level, seed * 101)
@@ -45,11 +45,11 @@ for (const level of ['easy', 'normal', 'hard'] as RivalLevel[])
         return race.racers.every(r => r.finished)
       })
       assert.ok(race.racers.every(r => r.finished), `seed ${seed}: ${race.racers.map(r => `${r.cat} lap ${r.lap}`)}`)
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 6; i++) {
         assert.equal(events.filter(e => e.type === 'lap' && e.racer === i).length, 3)
         assert.equal(events.filter(e => e.type === 'gate' && e.racer === i).length, 37)
       }
-      assert.deepEqual(race.racers.map(r => r.place).sort(), [1, 2, 3, 4])
+      assert.deepEqual(race.racers.map(r => r.place).sort(), [1, 2, 3, 4, 5, 6])
       const byTime = race.racers.slice().sort((a, b) => a.finishTime - b.finishTime)
       byTime.forEach((r, i) => assert.equal(r.place, i + 1))
       if (seed === 1) console.log(level, byTime.map(r => `${r.cat} ${r.finishTime.toFixed(1)}`).join(', '), 'bumps', events.filter(e => e.type === 'bump').length)
@@ -58,6 +58,15 @@ for (const level of ['easy', 'normal', 'hard'] as RivalLevel[])
     assert.ok(resets <= 2, `${resets} resets`)
     assert.ok(closest > 0.5, `karts inside each other: ${closest}`)
   })
+
+test('any number of cats from two to six can race', () => {
+  for (let count = 2; count <= 6; count++) {
+    const race = createRace(course, entries(true).slice(0, count), 'race', 'normal', count)
+    race.racers.forEach((r, i) => race.racers.forEach((o, n) => { if (n > i) assert.ok(Math.hypot(r.kart.x - o.kart.x, r.kart.z - o.kart.z) > 2.9, `${count} cats: ${i} and ${n} start too close`) }))
+    run(race, 200, undefined, () => race.racers.every(r => r.finished))
+    assert.ok(race.racers.every(r => r.finished))
+  }
+})
 
 test('checkpoints only count in order, so cutting across gives nothing', () => {
   const race = createRace(course, entries(false).slice(0, 1), 'race', 'normal', 1), r = race.racers[0]
@@ -95,7 +104,7 @@ test('a parked kart in the way is driven round or pushed, never a dead end', () 
   const race = createRace(course, entries(false), 'race', 'normal', 3) // the player never touches the keys
   run(race, 200, undefined, () => race.racers.slice(1).every(r => r.finished))
   assert.ok(race.racers.slice(1).every(r => r.finished))
-  assert.equal(race.racers[0].place, 4)
+  assert.equal(race.racers[0].place, 6)
 })
 
 test('free driving has no laps, clock or countdown', () => {

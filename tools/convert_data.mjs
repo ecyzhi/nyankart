@@ -16,7 +16,7 @@ save('track.json', {
   halfWidth: room.half, length: r(room.length), laps: 3,
   gateReach: 12, offTrackDistance: 13,
   start: { position: bl([room.start[0], room.start[1], 0]), yawDegrees: r(room.start[2]) },
-  grid: { about: 'behind and to the right of centre point 9; the player starts in the last slot when there are rivals', slots: [[3.3, -2.1], [5.2, 2.1], [7.9, -2.1], [9.8, 2.1]] },
+  grid: { about: 'behind and to the right of centre point 9; the player starts in the last slot when there are rivals', slots: [[3.3, -2.1], [5.2, 2.1], [7.9, -2.1], [9.8, 2.1], [12.5, -2.1], [14.4, 2.1]] },
   gates: t.gates.map(cm), centre: t.track.map(cm),
   map: { image: 'ui/trackmap.webp', centre: cm(t.map_centre), scalePerMetre: t.map_scale * 100, source: { centre: t.map_centre, scale: t.map_scale } },
 })
@@ -34,6 +34,7 @@ save('kart.json', {
 })
 
 const looks = read('looks.json')
+const extra = JSON.parse(readFileSync(new URL('./extra_cats.json', import.meta.url), 'utf8')) // cats made for the web game
 const karts = { // unreal/rival_karts.py
   Grey: { paint: null, stripe: null, hub: null, rim: null, map: 'FFC61A', lane: 0, skill: 0.99 },
   Ginger: { paint: 'C4141C', stripe: null, hub: 'B9BDC6', rim: null, map: 'D8352A', lane: -1.9, skill: 1 },
@@ -42,11 +43,12 @@ const karts = { // unreal/rival_karts.py
 }
 // colour of the fur round each eye, left and right, for the eyelids
 const lids = { Grey: ['928A89', '928A89'], Ginger: ['EC9E50', 'EC9E50'], Ragdoll: ['C4AD9A', 'C4AD9A'], Calico: ['5E4A3C', 'EC9C48'] }
+for (const [name, c] of Object.entries(extra)) { looks[name] = c.look; karts[name] = c.kart; lids[name] = c.lids }
 const hex = c => c && (typeof c === 'string' ? '#' + c : { ...c, color: '#' + c.color })
 save('cats.json', {
   about: 'Kart colours: paint goes on material K_Paint of the body, hub on K_Paint of the wheels, rim on K_Trim of the body. null keeps the yellow kart as it is in kart.glb.',
   cats: Object.entries(looks).map(([name, l]) => ({
-    id: name.toLowerCase(), name, coat: `textures/cats/coat_${name.toLowerCase()}.webp`, eyes: hex(l.eyes), lids: lids[name].map(hex), portrait: `ui/face_${name.toLowerCase()}.webp`,
+    id: name.toLowerCase(), name, coat: `textures/cats/coat_${name.toLowerCase()}.webp`, eyes: [l.eyes].flat().concat(l.eyes).slice(0, 2).map(hex), lids: lids[name].map(hex), portrait: `ui/face_${name.toLowerCase()}.webp`,
     skill: karts[name].skill, lane: karts[name].lane, mapColor: hex(karts[name].map),
     kart: { paint: hex(karts[name].paint), stripe: hex(karts[name].stripe), hub: hex(karts[name].hub), rim: hex(karts[name].rim) },
     fur: { shade: `textures/cats/masks/shade_${l.pattern.toLowerCase()}.webp`, pattern: `textures/cats/masks/pattern_${l.pattern.toLowerCase()}.webp`, base: hex(l.base), marking: hex(l.marking), patch: hex(l.patch), white: hex(l.white) },
