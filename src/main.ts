@@ -7,6 +7,7 @@ import { Controls } from './game/input.ts'
 import { type CatLook, loadKarts } from './game/kartView.ts'
 import { loadRoom, sunlight } from './game/room.ts'
 import { Sound } from './game/sound.ts'
+import { Stats } from './game/stats.ts'
 import { loadRecords, loadSettings, saveRecords, saveSettings, type Settings } from './game/store.ts'
 import { el, UI } from './game/ui.ts'
 import { STEP } from './sim/kart.ts'
@@ -41,7 +42,7 @@ async function main() {
   scene.environmentIntensity = 0.3
   const sun = sunlight(room, 4096), glow = new THREE.PointLight(0xff7a20, 0, 5), gates = new Gates(track)
   scene.add(room, sun, sun.target, new THREE.HemisphereLight(0xffe8c8, 0xc08a55, 1.7), gates.root, ...[...views.values()].map(v => v.root))
-  const chase = new ChaseCamera(tuning, world), controls = new Controls(canvas), sound = new Sound()
+  const chase = new ChaseCamera(tuning, world), controls = new Controls(canvas), sound = new Sound(), stats = new Stats()
 
   let settings = loadSettings()
   const keepRecords = () => { if (!options.has('auto')) saveRecords(records) } // a cat driving itself sets no records
@@ -160,11 +161,13 @@ async function main() {
 
   let last = performance.now()
   function frame(ms: number) {
+    const elapsed = ms - last, begun = performance.now()
     const dt = Math.min(0.1, Math.max(0.0001, (ms - last) / 1000)), now = ms / 1000
     last = ms
     const pressed = controls.frame(dt)
     if (pressed.mute) sound.toggle()
     if (pressed.back) back()
+    if (pressed.stats) ui.toggleDiagnostics()
     if (ui.menuOpen) {
       if (pressed.menuStep) ui.moveFocus(pressed.menuStep)
       if (pressed.menuPress) ui.press()
@@ -193,6 +196,8 @@ async function main() {
     if (ui.screen === 'drive') ui.hud(race, me, tuning, records, noteTime > 0 ? note : '', driveTime)
     else if (ui.screen === 'results') ui.standings(race)
     renderer.render(scene, chase.camera)
+    const { triangles, calls } = renderer.info.render
+    stats.update(settings.diagnostics, elapsed, performance.now() - begun, { width: canvas.width, height: canvas.height, quality: settings.quality, triangles, calls }, me)
   }
 
   if (import.meta.env.DEV) Object.assign(window, { nyankart: { get race() { return race }, renderer, scene, camera: chase.camera, ui, views } }) // for looking inside while developing

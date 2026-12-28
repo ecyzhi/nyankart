@@ -34,8 +34,10 @@ export class UI {
   private readonly track: TrackData
   private readonly dots: HTMLElement[]
   private lastFocus: HTMLElement | null = null
+  private readonly act: Actions
 
   constructor(cats: CatLook[], track: TrackData, settings: Settings, act: Actions) {
+    this.act = act
     this.cats = cats
     this.track = track
     this.settings = settings
@@ -114,6 +116,12 @@ export class UI {
     this.settingsOpen = false
     show('settings', false)
     this.lastFocus?.focus()
+  }
+
+  toggleDiagnostics() {
+    this.settings = { ...this.settings, diagnostics: !this.settings.diagnostics }
+    this.fillSettings()
+    this.act.settings(this.settings)
   }
 
   private fillSettings() {

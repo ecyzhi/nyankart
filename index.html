@@ -18,6 +18,13 @@
       <div id="speed" class="glass"><span><strong id="kmh">0</strong> km/h</span><div class="bar"><i id="boost-bar"></i></div><small id="boost-text"></small></div>
     </div>
 
+    <div id="stats" hidden>
+      <span><b data-stat="fps">0</b> fps</span><canvas id="stats-graph" aria-hidden="true"></canvas>
+      <span>frame <b data-stat="frame"></b></span><span>slowest <b data-stat="slowest"></b></span><span>work <b data-stat="work"></b></span>
+      <span class="more"><b data-stat="picture"></b> <b data-stat="quality"></b></span><span class="more">triangles <b data-stat="triangles"></b></span><span class="most">draws <b data-stat="calls"></b></span>
+      <span class="most">at <b data-stat="kart"></b></span><span class="most">slide <b data-stat="slide"></b></span>
+    </div>
+
     <main id="menu" class="side" hidden>
       <h1><span class="sr">Nyankart</span><span aria-hidden="true">Nyan<em>kart</em></span></h1>
       <div class="list">
@@ -72,6 +79,7 @@
         <label>View width <input name="viewWidth" type="range" min="0" max="100" step="5" /><output></output></label>
         <label>Camera speed <input name="cameraSpeed" type="range" min="0" max="100" step="5" /><output></output></label>
         <label>Key hints <input name="hints" type="checkbox" /></label>
+        <label>Diagnostic bar (F3) <input name="diagnostics" type="checkbox" /></label>
         <h3>Sound</h3>
         <label>Everything <input name="master" type="range" min="0" max="100" step="5" /><output></output></label>
         <label>Engine <input name="engine" type="range" min="0" max="100" step="5" /><output></output></label>

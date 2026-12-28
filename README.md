@@ -12,7 +12,7 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints. `npm test` checks the driving and whole races, `npm run build` makes the files to upload in `dist`. Add `?cat=ginger`, `ragdoll` or `calico` to the address for another cat, and `?auto` to let the cat drive itself.
+Then open the address it prints. `npm test` checks the driving and whole races, `npm run build` makes the files to upload in `dist`. Add `?cat=ginger`, `ragdoll` or `calico` to the address for another cat, and `?auto` to let the cat drive itself. **F3** shows a line of diagnostics along the top.
 
 ## Code
 

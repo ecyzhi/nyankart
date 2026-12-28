@@ -6,11 +6,11 @@ export interface Settings {
   quality: 'low' | 'medium' | 'high'
   /** 0-1 */
   master: number; engine: number; effects: number; cameraSpeed: number; viewWidth: number
-  hints: boolean
+  hints: boolean; diagnostics: boolean
 }
 export interface Records { bestLap: number; bestRace: number }
 
-export const DEFAULTS: Settings = { cat: 'grey', rivals: 'normal', quality: 'high', master: 1, engine: 1, effects: 1, cameraSpeed: 0.5, viewWidth: 0.5, hints: true }
+export const DEFAULTS: Settings = { cat: 'grey', rivals: 'normal', quality: 'high', master: 1, engine: 1, effects: 1, cameraSpeed: 0.5, viewWidth: 0.5, hints: true, diagnostics: false }
 
 /** Reads saved values, keeping only those of the kind we expect. Storage can be blocked, old or edited. */
 function read<T extends object>(key: string, defaults: T): T {
