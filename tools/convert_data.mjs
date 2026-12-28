@@ -40,11 +40,13 @@ const karts = { // unreal/rival_karts.py
   Ragdoll: { paint: '96DCC4', stripe: { color: 'FFF1D8', halfWidth: 0.085 }, hub: 'FFF1D8', rim: 'FFF1D8', map: '7FD9BC', lane: 0.6, skill: 0.985 },
   Calico: { paint: '3F9FE6', stripe: { color: 'FFFFFF', halfWidth: 0.1 }, hub: 'F4F6F8', rim: null, map: '4AA3E8', lane: 2.1, skill: 0.97 },
 }
+// colour of the fur round each eye, left and right, for the eyelids
+const lids = { Grey: ['928A89', '928A89'], Ginger: ['EC9E50', 'EC9E50'], Ragdoll: ['C4AD9A', 'C4AD9A'], Calico: ['5E4A3C', 'EC9C48'] }
 const hex = c => c && (typeof c === 'string' ? '#' + c : { ...c, color: '#' + c.color })
 save('cats.json', {
   about: 'Kart colours: paint goes on material K_Paint of the body, hub on K_Paint of the wheels, rim on K_Trim of the body. null keeps the yellow kart as it is in kart.glb.',
   cats: Object.entries(looks).map(([name, l]) => ({
-    id: name.toLowerCase(), name, coat: `textures/cats/coat_${name.toLowerCase()}.webp`, eyes: `textures/cats/eye_${name.toLowerCase()}.webp`, portrait: `ui/face_${name.toLowerCase()}.png`,
+    id: name.toLowerCase(), name, coat: `textures/cats/coat_${name.toLowerCase()}.webp`, eyes: hex(l.eyes), lids: lids[name].map(hex), portrait: `ui/face_${name.toLowerCase()}.png`,
     skill: karts[name].skill, lane: karts[name].lane, mapColor: hex(karts[name].map),
     kart: { paint: hex(karts[name].paint), stripe: hex(karts[name].stripe), hub: hex(karts[name].hub), rim: hex(karts[name].rim) },
     fur: { pattern: `textures/cats/masks/pattern_${l.pattern.toLowerCase()}.webp`, base: hex(l.base), marking: hex(l.marking), patch: hex(l.patch), white: hex(l.white) },

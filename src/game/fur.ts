@@ -1,8 +1,11 @@
 import * as THREE from 'three'
+import { EARS, type Face } from './face.ts'
 import { model, url } from './files.ts'
 
 /** The colours of a coat. The pattern picture says where each goes: red marking, green patch, blue white, alpha shade. */
 export interface Coat { pattern: string; base: string; marking: string; patch: string; white: string }
+
+type Paint = Record<'pattern' | 'base' | 'marking' | 'patchColor' | 'whiteColor', THREE.IUniform>
 
 const data = (path: string) => {
   const t = new THREE.TextureLoader().load(url(path)) // numbers, not a picture: no colour conversion
@@ -21,16 +24,12 @@ export const CAT_LIGHT = /* glsl */ `
  * Unreal's M_CoatLayers: the body repeated in thin layers, with hairs drawn on them as dots that line up into strands.
  * Unreal let every pixel be either hair or gap and smoothed that over several frames; here the layers blend instead.
  */
-function furMaterial(coat: Coat, parts: THREE.Texture) {
+function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boolean) {
   const m = new THREE.MeshStandardMaterial({ name: 'CatFur', roughness: 0.9, metalness: 0, transparent: true, side: THREE.FrontSide, envMapIntensity: 0.6 })
-  const uniforms = {
-    pattern: { value: data(coat.pattern) }, parts: { value: parts },
-    base: { value: new THREE.Color(coat.base) }, marking: { value: new THREE.Color(coat.marking) }, patchColor: { value: new THREE.Color(coat.patch) }, whiteColor: { value: new THREE.Color(coat.white) },
-  }
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms)
-    shader.vertexShader = 'attribute vec2 hairSpot;\nattribute vec4 _fur;\nvarying vec2 vSpot, vDots;\nvarying vec4 vFur;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = uv; vDots = hairSpot; vFur = _fur;')
+    Object.assign(shader.uniforms, paint, face.uniforms, { parts: { value: parts } })
+    shader.vertexShader = `attribute vec2 hairSpot;\nattribute vec4 _fur;\nvarying vec2 vSpot, vDots;\nvarying vec4 vFur;\nuniform vec3 wind;\n${EARS}` +
+      shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvSpot = uv; vDots = hairSpot; vFur = _fur;\n${head ? 'transformed = bendEars(transformed);' : ''}\ntransformed += wind * _fur.x * _fur.x * (1.0 - 0.8 * _fur.z);`)
     shader.fragmentShader = /* glsl */ `
       uniform sampler2D pattern, parts; uniform vec3 base, marking, patchColor, whiteColor;
       varying vec2 vSpot, vDots; varying vec4 vFur;
@@ -87,21 +86,17 @@ function furMaterial(coat: Coat, parts: THREE.Texture) {
         normal = normalize(normalize(vNormal) + 0.45 * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz + 0.35 * toEye);      // light goes round hair`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * catLight(normal, toEye);')
   }
-  m.customProgramCacheKey = () => 'fur'
+  m.customProgramCacheKey = () => (head ? 'fur-head' : 'fur')
   return m
 }
 
 /** Single hairs over the layers: ear tufts and wisps. Each is a ribbon that turns to face the camera. */
-function tipMaterial(coat: Coat) {
+function tipMaterial(paint: Paint, face: Face, head: boolean) {
   const m = new THREE.MeshStandardMaterial({ name: 'CatTips', roughness: 0.85, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.6 })
-  const uniforms = {
-    pattern: { value: data(coat.pattern) },
-    base: { value: new THREE.Color(coat.base) }, marking: { value: new THREE.Color(coat.marking) }, patchColor: { value: new THREE.Color(coat.patch) }, whiteColor: { value: new THREE.Color(coat.white) },
-  }
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms)
-    shader.vertexShader = 'attribute vec4 _way;\nattribute float _along;\nvarying vec2 vSpot;\nvarying float vAlong;\n' + shader.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = uv; vAlong = _along;')
+    Object.assign(shader.uniforms, paint, face.uniforms)
+    shader.vertexShader = `attribute vec4 _way;\nattribute float _along;\nvarying vec2 vSpot;\nvarying float vAlong;\nuniform vec3 wind;\n${EARS}` + shader.vertexShader
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSpot = uv; vAlong = _along;\n${head ? 'transformed = bendEars(transformed);' : ''}\ntransformed += wind * 1.5 * _along * _along;`)
       .replace('#include <project_vertex>', /* glsl */ `
         vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
         vec3 across = cross(normalize((modelViewMatrix * vec4(_way.xyz, 0.0)).xyz), normalize(mvPosition.xyz));
@@ -117,7 +112,7 @@ function tipMaterial(coat: Coat) {
         vec3 normal = normalize(normalize(vNormal) + 0.45 * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz + 0.35 * toEye), nonPerturbedNormal = normal;`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * catLight(normal, toEye);')
   }
-  m.customProgramCacheKey = () => 'tips'
+  m.customProgramCacheKey = () => (head ? 'tips-head' : 'tips')
   return m
 }
 
@@ -142,20 +137,22 @@ export class FurCoats {
   }
 
   /** Puts fur on a cat. Its parts move with the body parts they grow on. */
-  dress(cat: THREE.Object3D, coat: Coat) {
-    const material = furMaterial(coat, this.parts), hairs = tipMaterial(coat), layers = { near: [] as THREE.Mesh[], far: [] as THREE.Mesh[] }
+  dress(cat: THREE.Object3D, coat: Coat, face: Face) {
+    const color = (c: string) => ({ value: new THREE.Color(c) })
+    const paint: Paint = { pattern: { value: data(coat.pattern) }, base: color(coat.base), marking: color(coat.marking), patchColor: color(coat.patch), whiteColor: color(coat.white) }
+    const furs = [false, true].map(head => furMaterial(paint, this.parts, face, head)), hairs = [false, true].map(head => tipMaterial(paint, face, head)), layers = { near: [] as THREE.Mesh[], far: [] as THREE.Mesh[] }
     for (const p of PARTS) {
       const skin = cat.getObjectByName(p)
       if (!skin) throw new Error(`The cat has no part called ${p}`)
       for (const level of ['near', 'far'] as const) {
-        const mesh = new THREE.Mesh(this.shapes[level].get(p), material)
+        const mesh = new THREE.Mesh(this.shapes[level].get(p), furs[+(p === 'Head')])
         mesh.name = `Fur${p}`
         mesh.receiveShadow = true // the body underneath casts the shadow
         mesh.visible = false
         skin.add(mesh)
         layers[level].push(mesh)
       }
-      const loose = new THREE.Mesh((this.tips.getObjectByName('Tips' + p) as THREE.Mesh).geometry, hairs)
+      const loose = new THREE.Mesh((this.tips.getObjectByName('Tips' + p) as THREE.Mesh).geometry, hairs[+(p === 'Head')])
       loose.receiveShadow = true
       loose.visible = false
       skin.add(loose)
@@ -172,14 +169,16 @@ export async function loadFur() {
 }
 
 /** The skin under the fur is darker, except where it is bare: nose, pads, smile and eye rims. */
-export function skinUnderFur(m: THREE.MeshStandardMaterial, parts: THREE.Texture) {
+export function skinUnderFur(m: THREE.MeshStandardMaterial, parts: THREE.Texture, face: Face, head: boolean) {
   m.onBeforeCompile = shader => {
     shader.uniforms.parts = { value: parts }
+    shader.uniforms.ears = face.uniforms.ears
+    if (head) shader.vertexShader = EARS + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = bendEars(transformed);')
     shader.fragmentShader = `uniform sampler2D parts;\n${CAT_LIGHT}` + shader.fragmentShader
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
         vec4 bare = texture2D(parts, vMapUv);
         diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.2, 0.5, max(bare.r, max(bare.g, bare.b))));`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * catLight(normal, normalize(vViewPosition));')
   }
-  m.customProgramCacheKey = () => 'skin'
+  m.customProgramCacheKey = () => (head ? 'skin-head' : 'skin')
 }

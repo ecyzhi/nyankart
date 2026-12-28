@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { approach, clamp, DEG } from '../sim/math.ts'
 import type { KartState, KartTuning } from '../sim/types.ts'
+import { eyeMaterial, Face } from './face.ts'
 import { model, url } from './files.ts'
 import { type Coat, type FurCoats, loadFur, skinUnderFur } from './fur.ts'
 
 export interface CatLook {
-  id: string; name: string; coat: string; eyes: string; portrait: string; mapColor: string; skill: number; lane: number
+  id: string; name: string; coat: string; eyes: string; lids: [string, string]; portrait: string; mapColor: string; skill: number; lane: number
   fur: Coat
   kart: { paint: string | null; stripe: { color: string; halfWidth: number } | null; hub: string | null; rim: string | null }
 }
@@ -75,6 +76,7 @@ export class KartView {
     o.rotation.order = 'YZX' // turn, then nose up or down, then roll: Unreal's order
     return o
   }
+  private readonly face = new Face()
   private lean = 0; private driftAngle = 0; private spin = 0; private power = 0; private seenBoost = 0
   private readonly flames: ReturnType<typeof flame>[]
   /** The light of the boost flames. Only the player's kart carries one: every light slows down all surfaces. */
@@ -100,7 +102,7 @@ export class KartView {
       t.anisotropy = sharpness
       return t
     }
-    const coat = picture(look.coat, 1), eyes = picture(look.eyes, 0)
+    const coat = picture(look.coat, 1)
     coat.generateMipmaps = false // smaller copies would mix the many small islands of the coat map: white specks along the seams
     coat.minFilter = THREE.LinearFilter
     this.visual.traverse(o => {
@@ -111,23 +113,17 @@ export class KartView {
       if (m.name === 'CatCoat') {
         const skin = m.clone() // every cat is a copy of one model
         skin.map = coat
-        skinUnderFur(skin, furs.parts)
+        skinUnderFur(skin, furs.parts, this.face, o.name === 'Head')
         o.material = skin
       }
-      else if (m.name === 'CatEye') {
-        const eye = m.clone()
-        eye.map = eye.emissiveMap = eyes
-        eye.emissive.set(0xffffff)
-        eye.emissiveIntensity = 0.3 // bright eyes, also in the shade
-        o.material = eye
-      }
+      else if (m.name === 'CatEye') o.material = eyeMaterial(look.eyes, look.lids[o.name === 'EyeL' ? 0 : 1], o.name === 'EyeL', this.face)
       else if (m.name === 'K_Paint') o.material = wheel ? lacquer(m, look.kart.hub) : lacquer(m, look.kart.paint, body ? look.kart.stripe : null)
       else if (m.name === 'K_Cream') o.material = lacquer(m, null)
       else if (m.name === 'K_Trim' && body && look.kart.rim) (o.material = m.clone()).color.set(look.kart.rim)
       if (m.name === 'K_Tail' || m.name === 'K_Lamp') m.emissiveIntensity = 0.4 // brighter would bleach the red to pink
       if (m.name === 'CatWhisker') o.castShadow = false
     })
-    this.showFur = furs.dress(cat, look.fur)
+    this.showFur = furs.dress(cat, look.fur, this.face)
     const p = this.part
     // the kart and the cat both have a part called Body
     const catBody = cat.getObjectByName('Head')!.parent!
@@ -178,6 +174,7 @@ export class KartView {
     // The cat looks into the corner, leans in and swings its tail
     catBody.rotation.set(this.lean * 8 * DEG, 0, (k.bounce * 5 - k.groundPitch * 0.25) * DEG)
     head.rotation.set(this.lean * 9 * DEG, -(k.steer * 25 - this.driftAngle * 0.5) * DEG, (Math.sin(now * 1.7) * 1.5 - k.bounce * 9) * DEG)
+    this.face.update(k, t, now, dt)
     const wag = now * 2.4, pull = this.lean * -16
     tail[0].rotation.x = (-14 + Math.sin(wag) * 5 + pull) * DEG
     tail[1].rotation.x = (-4 + Math.sin(wag - 0.8) * 8 + pull) * DEG

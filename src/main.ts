@@ -195,7 +195,7 @@ async function main() {
     renderer.render(scene, chase.camera)
   }
 
-  if (import.meta.env.DEV) Object.assign(window, { nyankart: { get race() { return race }, renderer, scene, camera: chase.camera, ui } }) // for looking inside while developing
+  if (import.meta.env.DEV) Object.assign(window, { nyankart: { get race() { return race }, renderer, scene, camera: chase.camera, ui, views } }) // for looking inside while developing
   toMenu()
   for (const v of views.values()) v.root.visible = true // so that all their materials are ready before the first race
   chase.showcase(race!.racers[0].kart, false, 0, STEP)

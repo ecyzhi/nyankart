@@ -5,7 +5,11 @@
    "id": "grey",
    "name": "Grey",
    "coat": "textures/cats/coat_grey.webp",
-   "eyes": "textures/cats/eye_grey.webp",
+   "eyes": "#F0820F",
+   "lids": [
+    "#928A89",
+    "#928A89"
+   ],
    "portrait": "ui/face_grey.png",
    "skill": 0.99,
    "lane": 0,
@@ -28,7 +32,11 @@
    "id": "ginger",
    "name": "Ginger",
    "coat": "textures/cats/coat_ginger.webp",
-   "eyes": "textures/cats/eye_ginger.webp",
+   "eyes": "#C8701E",
+   "lids": [
+    "#EC9E50",
+    "#EC9E50"
+   ],
    "portrait": "ui/face_ginger.png",
    "skill": 1,
    "lane": -1.9,
@@ -51,7 +59,11 @@
    "id": "ragdoll",
    "name": "Ragdoll",
    "coat": "textures/cats/coat_ragdoll.webp",
-   "eyes": "textures/cats/eye_ragdoll.webp",
+   "eyes": "#5DB5E6",
+   "lids": [
+    "#C4AD9A",
+    "#C4AD9A"
+   ],
    "portrait": "ui/face_ragdoll.png",
    "skill": 0.985,
    "lane": 0.6,
@@ -77,7 +89,11 @@
    "id": "calico",
    "name": "Calico",
    "coat": "textures/cats/coat_calico.webp",
-   "eyes": "textures/cats/eye_calico.webp",
+   "eyes": "#8FB53C",
+   "lids": [
+    "#5E4A3C",
+    "#EC9C48"
+   ],
    "portrait": "ui/face_calico.png",
    "skill": 0.97,
    "lane": 2.1,

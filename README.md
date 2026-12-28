@@ -38,7 +38,7 @@ Then open the address it prints. `npm test` checks the driving and whole races, 
 - Units are metres, +Y is up, and the kart and cats face **+X**.
 - `kart.glb`: `WheelFL/FR/RL/RR` and `SteeringWheel` are separate nodes. Add the cat to `CatSeat`. `ExhaustL/R` mark the boost flames.
 - `cat.glb`: `Body > Head > EyeL, EyeR, Whiskers` and `Body > TailA > TailB > TailC`, all separate for animation. It wears the grey coat; swap in the others from `cats.json`. The coat uses the **second** UV set (in three.js, `texture.channel = 1` and `flipY = false`).
-- `cat_fur_near.glb` (20 layers) and `cat_fur_far.glb` (8 layers) are the coat, and `cat_tips.glb` the ear tufts and loose hairs. All hang on the same nodes as the cat. `src/game/fur.ts` draws them and `tools/pack_fur.mjs` explains what is stored in them.
+- `cat_fur_near.glb` (20 layers) and `cat_fur_far.glb` (8 layers) are the coat, and `cat_tips.glb` the ear tufts and loose hairs. All hang on the same nodes as the cat. `src/game/fur.ts` draws them, `src/game/face.ts` moves the eyes, ears and wind, and `tools/pack_fur.mjs` explains what is stored in them.
 - `room.glb` is the whole placed room. Its materials are plain colours; `surfaces.json` says how to add the textures. The floor boards are a shader in `reference/unreal/world_materials.py`.
 - `room_collision.glb` holds only the solid things, plus invisible walls, for a physics mesh.
 
