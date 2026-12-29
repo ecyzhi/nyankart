@@ -75,17 +75,21 @@ export class ChaseCamera {
 
   /** Behind the menus the camera floats in front of the cat, and goes closer while one is being chosen. */
   showcase(k: KartState, near: boolean, now: number, dt: number) {
-    if (this.heading !== null || this.arm > 3.4) this.arm = 3.3
+    const portrait = this.camera.aspect < 0.95
+    const targetArm = portrait ? (near ? 3.2 : 3.9) : (near ? 2.62 : 3.3)
+    if (this.heading !== null || this.arm > targetArm + 0.5) this.arm = targetArm
     this.heading = null // driving starts behind the kart again
-    this.arm = approach(this.arm, near ? 2.62 : 3.3, dt, 5)
-    const yaw = k.heading + (158 + 16 * Math.sin(now * 0.22)) * DEG, pitch = -5 * DEG
+    this.arm = approach(this.arm, targetArm, dt, 5)
+    const yaw = k.heading + (158 + 16 * Math.sin(now * 0.22)) * DEG, pitch = (portrait ? -10 : -5) * DEG
     const view = new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch))
-    const aside = 0.78 * clamp(this.camera.aspect - 0.8, 0, 1) // the menu is on the left, so the cat goes to the right
-    this.camera.position.set(k.x, k.y + 0.14, k.z).addScaledVector(view, -this.arm)
+    const aside = 0.78 * clamp(this.camera.aspect - 0.8, 0, 1) // in landscape the menu is on the left, so the cat goes to the right
+    // In portrait the menu anchors to the bottom, so shift the framing down to lift the cat into the top half.
+    const yOffset = portrait ? (near ? -0.18 : -0.42) : 0.14
+    this.camera.position.set(k.x, k.y + yOffset, k.z).addScaledVector(view, -this.arm)
     this.camera.position.x += Math.sin(yaw) * aside
     this.camera.position.z -= Math.cos(yaw) * aside
     this.camera.lookAt(this.camera.position.clone().add(view))
-    this.fov = 50
+    this.fov = portrait ? 54 : 50
     this.applyView()
   }
 }

@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#2b160e" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>Nyankart</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -19,6 +22,25 @@
       <div id="speed" class="glass"><span><strong id="kmh">0.0</strong> km/h</span><div class="bar"><i id="boost-bar"></i></div><small id="boost-text"></small></div>
     </div>
 
+    <div id="touch-hud" hidden></div>
+
+    <div id="layout-toolbar" class="glass" hidden>
+      <div class="ed-info">
+        <span class="ed-hint">Drag any button</span>
+        <strong data-ed="name">Drift</strong>
+      </div>
+      <div class="ed-sliders">
+        <label><span>Size</span><input data-ed="size" type="range" min="65" max="150" step="5" /><output data-ed="size-out">100%</output></label>
+        <label><span>Opacity</span><input data-ed="opacity" type="range" min="25" max="100" step="5" /><output data-ed="opacity-out">85%</output></label>
+      </div>
+      <div class="ed-actions">
+        <button type="button" data-ed="flip" aria-pressed="false">Flip</button>
+        <button type="button" data-ed="reset">Reset</button>
+        <button type="button" data-ed="cancel">Cancel</button>
+        <button type="button" data-ed="save" class="main">Save</button>
+      </div>
+    </div>
+
     <div id="stats" hidden>
       <span><b data-stat="fps">0</b> fps</span><canvas id="stats-graph" aria-hidden="true"></canvas>
       <span>frame <b data-stat="frame"></b></span><span>slowest <b data-stat="slowest"></b></span><span>work <b data-stat="work"></b></span>
@@ -28,13 +50,16 @@
 
     <main id="menu" class="side" hidden>
       <h1><span class="sr">Nyankart</span><span aria-hidden="true">Nyan<em>kart</em></span></h1>
-      <div class="list">
+      <div class="list menu-list">
         <button type="button" id="race" class="main">Race - 3 laps</button>
         <button type="button" id="roam">Drive around freely</button>
         <button type="button" id="multi">Play with friends</button>
         <button type="button" id="cat">Choose your cat</button>
         <button type="button" id="track">Track: <span id="track-name"></span></button>
-        <button type="button" data-open="settings">Settings</button>
+        <div class="row">
+          <button type="button" data-open="controls">Controls</button>
+          <button type="button" data-open="settings">Settings</button>
+        </div>
       </div>
       <p id="records"></p>
     </main>
@@ -96,7 +121,11 @@
         <p id="pause-note" hidden>Online race keeps running while this menu is open.</p>
         <button type="button" id="resume" class="main">Keep driving</button>
         <button type="button" id="restart">Start again</button>
-        <button type="button" data-open="settings">Settings</button>
+        <div class="row">
+          <button type="button" data-open="controls">Controls</button>
+          <button type="button" data-open="settings">Settings</button>
+        </div>
+        <button type="button" id="pause-fullscreen" hidden>Full screen</button>
         <button type="button" id="to-menu">Main menu</button>
       </div>
     </section>
@@ -118,9 +147,53 @@
       </div>
     </section>
 
+    <section id="controls-modal" class="over" aria-labelledby="controls-title" hidden>
+      <div class="panel controls-panel">
+        <div class="controls-head">
+          <h2 id="controls-title">Touch controls</h2>
+          <button type="button" id="controls-done" class="main">Done</button>
+        </div>
+        <div id="scheme-cards" class="scheme-cards" role="radiogroup" aria-label="Control scheme"></div>
+        <p id="tilt-status" class="tilt-status" role="status" hidden></p>
+        <div class="controls-bar">
+          <div class="ctrl-sliders">
+            <label class="ctrl-range">
+              <span>Steering sensitivity</span>
+              <input id="ctrl-sensitivity" type="range" min="0" max="100" step="5" />
+              <output id="ctrl-sensitivity-out">50%</output>
+            </label>
+            <label class="ctrl-range">
+              <span>Button opacity</span>
+              <input id="ctrl-opacity" type="range" min="25" max="100" step="5" />
+              <output id="ctrl-opacity-out">85%</output>
+            </label>
+          </div>
+          <div class="ctrl-toggles">
+            <label class="ctrl-check"><input id="ctrl-auto-gas" type="checkbox" /><span>Auto-accelerate</span></label>
+            <label class="ctrl-check"><input id="ctrl-flip" type="checkbox" /><span>Flip L/R</span></label>
+            <label class="ctrl-select">
+              <span>Touch HUD</span>
+              <select id="ctrl-touch-mode">
+                <option value="auto">Auto</option>
+                <option value="on">Always on</option>
+                <option value="off">Off</option>
+              </select>
+            </label>
+          </div>
+          <div class="ctrl-actions">
+            <button type="button" id="ctrl-custom" class="main">Customize layout</button>
+            <button type="button" id="ctrl-reset">Reset defaults</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="settings" class="over" aria-labelledby="settings-title" hidden>
       <div class="panel">
         <h2 id="settings-title">Settings</h2>
+        <h3>Controls</h3>
+        <label>Touch HUD <select name="touchMode"><option value="auto">Auto (phones &amp; tablets)</option><option value="on">Always on</option><option value="off">Off</option></select></label>
+        <div class="settings-action"><button type="button" id="settings-controls">Control scheme &amp; layout…</button></div>
         <h3>Race</h3>
         <label>Rivals <select name="rivals"><option value="none">None</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
         <label>Number of rivals <select name="rivalCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
@@ -136,6 +209,28 @@
         <label>Tyres and menus <input name="effects" type="range" min="0" max="100" step="5" /><output></output></label>
         <p>If the game stutters, try a lower quality first. A new choice of rivals counts from the next race.</p>
         <div class="row"><button type="button" id="settings-reset">Back to default</button><button type="button" id="settings-done" class="main">Done</button></div>
+      </div>
+    </section>
+
+    <section id="rotate-overlay" class="over" aria-labelledby="rotate-title" hidden>
+      <div class="panel rotate-panel">
+        <div class="rotate-art" aria-hidden="true">
+          <svg viewBox="0 0 120 96">
+            <g class="phone-body">
+              <rect x="42" y="14" width="36" height="64" rx="7" fill="none" stroke="currentColor" stroke-width="4.5"/>
+              <circle cx="60" cy="69" r="2.6" fill="currentColor"/>
+              <path d="M53 21h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            </g>
+            <path d="M88 30c12 8 16 24 8 38" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round"/>
+            <path d="M89 63l6 7 8-5" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <h2 id="rotate-title">Rotate to landscape</h2>
+        <p id="rotate-note">Turn your phone sideways to race with two-thumb controls.</p>
+        <div class="list rotate-actions">
+          <button type="button" id="rotate-lock" class="main" hidden>Switch to landscape</button>
+          <button type="button" id="rotate-menu">Back to menu</button>
+        </div>
       </div>
     </section>
 

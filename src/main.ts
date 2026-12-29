@@ -9,7 +9,8 @@ import { type CatLook, loadKarts } from './game/kartView.ts'
 import { loadRooms } from './game/room.ts'
 import { Sound } from './game/sound.ts'
 import { Stats } from './game/stats.ts'
-import { loadRecords, loadSettings, saveRecords, saveSettings, type Settings } from './game/store.ts'
+import { isTouchDevice, loadRecords, loadSettings, saveRecords, saveSettings, type Settings, touchConfigOf } from './game/store.ts'
+import { TouchController } from './game/touch.ts'
 import { el, type HudState, UI } from './game/ui.ts'
 import { RaceGuest } from './net/guest.ts'
 import { RaceHost } from './net/host.ts'
@@ -23,7 +24,7 @@ import { clamp, lerp } from './sim/math.ts'
 import { type Course, createRace, type Entry, putBack, type Race, type RaceEvent, stepRace } from './sim/race.ts'
 import type { KartInput, KartState, KartTuning, TrackPlan } from './sim/types.ts'
 
-const options = new URLSearchParams(location.search) // ?auto lets the player's cat drive itself; ?room=CODE joins a friend
+const options = new URLSearchParams(location.search) // ?auto lets the player's cat drive itself; ?room=CODE joins a friend; ?touch shows touch HUD
 const IDLE: KartInput = { gas: 0, steer: 0, drift: false }
 const QUALITY = { low: { shadow: 1024, pixels: 0.75 }, medium: { shadow: 2048, pixels: 1 }, high: { shadow: 4096, pixels: 1.5 } }
 
@@ -74,13 +75,15 @@ async function main() {
     step(Promise.all([tuningJob, catsJob]).then(([t, c]) => loadKarts(c.cats, t, sharpness))),
   ])
 
+  let settings = loadSettings()
   const scene = new THREE.Scene()
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
   const sun = room.sun, glow = new THREE.PointLight(0xff7a20, 0, 5), gates = new Gates()
   scene.add(room.root, gates.root, ...[...views.values()].map(v => v.root))
-  const chase = new ChaseCamera(tuning), controls = new Controls(canvas), sound = new Sound(), stats = new Stats()
+  const chase = new ChaseCamera(tuning)
+  const touch = new TouchController(el('touch-hud'), el('layout-toolbar'), touchConfigOf(settings))
+  const controls = new Controls(canvas, touch), sound = new Sound(), stats = new Stats()
 
-  let settings = loadSettings()
   const keepRecords = () => { if (!options.has('auto')) saveRecords(track.id, records) } // a cat driving itself sets no records
   settings.cat = options.get('cat') ?? settings.cat
   settings.track = options.get('track') ?? settings.track
@@ -106,10 +109,54 @@ async function main() {
 
   if (!cats.some(c => c.id === settings.cat)) settings.cat = cats[0].id
 
+  let uiRef: UI | null = null
+  let wakeLock: WakeLockSentinel | null = null
+  const wantsTouch = () => options.has('touch') || settings.touchMode === 'on' || (settings.touchMode === 'auto' && isTouchDevice())
+  const isPortraitBlocked = () => (isTouchDevice() || wantsTouch()) && innerHeight > innerWidth && (uiRef?.screen === 'drive' || touch.isEditing)
+  const canLockLandscape = () => {
+    const orient = screen.orientation as (ScreenOrientation & { lock?: (mode: string) => Promise<void> }) | undefined
+    return Boolean(document.fullscreenEnabled && typeof orient?.lock === 'function')
+  }
+
+  async function updateWakeLock(keepAwake: boolean) {
+    const api = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<WakeLockSentinel> } }).wakeLock
+    if (!api) return
+    if (keepAwake && !wakeLock && !document.hidden) {
+      try {
+        wakeLock = await api.request('screen')
+        wakeLock.addEventListener('release', () => { wakeLock = null })
+      } catch { /* unsupported or low battery */ }
+    } else if (!keepAwake && wakeLock) {
+      try { await wakeLock.release() } catch { /* already released */ }
+      wakeLock = null
+    }
+  }
+
+  const syncMobileState = () => {
+    const touchActive = wantsTouch()
+    const blocked = isPortraitBlocked()
+    document.body.classList.toggle('touch-on', touchActive)
+    touch.configure(touchConfigOf(settings), touchActive)
+    const drivingNow = uiRef?.screen === 'drive' && !blocked && !touch.isEditing && !uiRef.controlsOpen && !uiRef.settingsOpen
+    controls.driving = drivingNow
+    if (blocked) controls.release()
+    if (uiRef) {
+      const note = touch.isEditing
+        ? 'Turn your phone sideways to arrange your landscape controls.'
+        : session
+          ? 'Turn your phone sideways to race (online race keeps running).'
+          : 'Turn your phone sideways to race with two-thumb controls.'
+      uiRef.setRotateOverlay(blocked, note, canLockLandscape())
+      uiRef.setFullscreenButton(Boolean(document.fullscreenEnabled), Boolean(document.fullscreenElement))
+    }
+    void updateWakeLock(drivingNow)
+  }
+
   const resize = () => {
     renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[settings.quality]?.pixels ?? 1))
     renderer.setSize(innerWidth, innerHeight, false)
     chase.camera.aspect = innerWidth / innerHeight
+    syncMobileState()
   }
   const apply = (s: Settings) => {
     settings = s
@@ -126,9 +173,12 @@ async function main() {
   }
   apply(settings)
   addEventListener('resize', resize)
+  addEventListener('orientationchange', () => setTimeout(resize, 60))
+  document.addEventListener('fullscreenchange', syncMobileState)
 
   // --- solo & online race state ----------------------------------------------------------------------------
   let race: Race, before: KartState[] = [], inputs: KartInput[] = [], clock = 0, driveTime = 0, note = '', noteTime = 0
+  let lastMeKart: KartState | undefined
   let session: OnlineSession | null = null
   const say = (words: string, seconds: number) => { note = words; noteTime = seconds }
 
@@ -242,7 +292,7 @@ async function main() {
       ran++
       const r = h.currentRace!
       session.before = r.racers.map(x => ({ ...x.kart }))
-      const localDrive: KartInput = ui.screen === 'drive' && !options.has('auto')
+      const localDrive: KartInput = ui.screen === 'drive' && !isPortraitBlocked() && !options.has('auto')
         ? { ...controls.drive(), reset: session.pendingReset }
         : IDLE
       session.pendingReset = false
@@ -402,21 +452,44 @@ async function main() {
   }
   function go(screen: UI['screen']) {
     ui.go(screen)
-    controls.driving = screen === 'drive'
     controls.release()
+    syncMobileState()
   }
   function toMenu() {
+    if (touch.isEditing) touch.closeEditor(false)
     if (session) { leaveOnline(); return }
     setUp('free', false)
     ui.showRecords(records)
     go('menu')
   }
   function back() {
-    if (ui.settingsOpen) ui.closeSettings()
+    if (touch.isEditing) touch.closeEditor(false)
+    else if (ui.controlsOpen) ui.closeControls()
+    else if (ui.settingsOpen) ui.closeSettings()
     else if (ui.screen === 'drive') go('pause')
     else if (ui.screen === 'pause') go('drive')
     else if ((ui.screen === 'choose' || ui.screen === 'tracks' || ui.screen === 'multi-screen') && !busy) toMenu()
   }
+
+  async function requestLandscapeFullscreen() {
+    try {
+      if (!document.fullscreenElement && document.fullscreenEnabled) await document.documentElement.requestFullscreen()
+    } catch { /* browser denied fullscreen */ }
+    try {
+      const orient = screen.orientation as (ScreenOrientation & { lock?: (mode: string) => Promise<void> }) | undefined
+      await orient?.lock?.('landscape')
+    } catch { /* orientation lock unsupported */ }
+    syncMobileState()
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await requestLandscapeFullscreen()
+    } catch { /* ignore */ }
+    syncMobileState()
+  }
+
   let busy = false
   async function pickTrack(id: string) {
     const next = tracks.find(t => t.id === id)
@@ -496,12 +569,48 @@ async function main() {
         prompt('Copy this invite link:', link)
       })
     },
+    pickScheme: scheme => {
+      if (scheme === 'tilt') void touch.requestTiltPermission()
+    },
+    customizeLayout: () => {
+      ui.setLayoutEditing(true)
+      touch.openEditor(
+        result => {
+          settings = { ...settings, touchLayout: result.layout, flipControls: result.flip, touchOpacity: result.opacity }
+          ui.syncSettings(settings)
+          ui.setLayoutEditing(false)
+          apply(settings)
+          saveSettings(settings)
+        },
+        () => {
+          ui.setLayoutEditing(false)
+          syncMobileState()
+        },
+      )
+      syncMobileState()
+    },
+    toggleFullscreen: () => void toggleFullscreen(),
+    rotateFullscreen: () => void requestLandscapeFullscreen(),
+    rotateExit: () => {
+      if (touch.isEditing) touch.closeEditor(false)
+      else toMenu()
+    },
   })
+  uiRef = ui
+  touch.onTiltStatus(status => ui.setTiltStatus(status))
+  syncMobileState()
 
   // Only pause single-player races on blur; an online race must keep running.
-  const pauseIfDriving = () => { if (!session && ui.screen === 'drive' && !options.has('auto')) go('pause') }
+  const pauseIfDriving = () => { if (!session && ui.screen === 'drive' && !options.has('auto') && !isPortraitBlocked()) go('pause') }
   addEventListener('blur', pauseIfDriving)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pauseIfDriving() })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pauseIfDriving()
+      void updateWakeLock(false)
+    } else {
+      syncMobileState()
+    }
+  })
 
   function tickSolo() {
     before = race.racers.map(r => ({ ...r.kart }))
@@ -552,11 +661,13 @@ async function main() {
     const elapsed = ms - last, begun = performance.now()
     const dt = Math.min(0.1, Math.max(0.0001, (ms - last) / 1000)), now = ms / 1000
     last = ms
-    const pressed = controls.frame(dt)
+    const blocked = isPortraitBlocked()
+    const touchActive = wantsTouch()
+    const pressed = controls.frame(dt, lastMeKart, tuning)
     if (pressed.mute) sound.toggle()
     if (pressed.back) back()
     if (pressed.stats) ui.toggleDiagnostics()
-    if (ui.menuOpen) {
+    if (ui.menuOpen && !touch.isEditing) {
       if (pressed.menuStep) ui.moveFocus(pressed.menuStep)
       if (pressed.menuPress) ui.press()
     }
@@ -566,7 +677,7 @@ async function main() {
 
     if (session?.role === 'host' && session.host.lobby.phase === 'racing' && session.host.currentRace) {
       const hs = session
-      if (pressed.reset && ui.screen === 'drive' && (hs.host.currentRace?.countdown ?? 1) <= 0) hs.pendingReset = true
+      if (pressed.reset && ui.screen === 'drive' && !blocked && (hs.host.currentRace?.countdown ?? 1) <= 0) hs.pendingReset = true
       stepHost()
       const live = hs.host.currentRace
       if (live && hs.host.lobby.phase === 'racing') {
@@ -575,6 +686,7 @@ async function main() {
         const shown = live.racers.map((r, i) => between(hs.before[i] ?? r.kart, r.kart, alpha))
         const me = live.racers[myIndex]
         statsMe = me
+        lastMeKart = shown[myIndex]
         live.racers.forEach((r, i) => {
           const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
           view.showFur(settings.quality !== 'low' && (i === myIndex || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
@@ -587,12 +699,12 @@ async function main() {
         sound.update(live.racers.map((r, i) => ({ kart: r.kart, gas: Math.abs(hs.lastInputs[i]?.gas ?? 0) })), tuning.topSpeed, chase.camera, false, myIndex)
         const playersOnline = hs.host.lobby.players.filter(p => p.connected).length
         const dnfNote = hs.host.dnfSecondsLeft > 0 ? `Finish in ${hs.host.dnfSecondsLeft}s` : ''
-        ui.hud(raceToHud(live, myIndex, shown[myIndex], `Host · ${playersOnline}p`), tuning, records, noteTime > 0 ? note : dnfNote, driveTime)
+        ui.hud(raceToHud(live, myIndex, shown[myIndex], `Host · ${playersOnline}p`), tuning, records, noteTime > 0 ? note : dnfNote, driveTime, touchActive)
       }
     } else if (session?.role === 'guest' && session.guest.racing) {
       const gs = session, g = gs.guest
-      if (pressed.reset && ui.screen === 'drive' && g.countdown <= 0) gs.pendingReset = true
-      const driveInput: KartInput = ui.screen === 'drive' ? { ...controls.drive(), reset: gs.pendingReset } : IDLE
+      if (pressed.reset && ui.screen === 'drive' && !blocked && g.countdown <= 0) gs.pendingReset = true
+      const driveInput: KartInput = ui.screen === 'drive' && !blocked ? { ...controls.drive(), reset: gs.pendingReset } : IDLE
       gs.pendingReset = false
       if (ui.screen === 'drive') { driveTime += dt; noteTime -= dt }
       const shown = g.frame(dt, driveInput, now * 1000)
@@ -600,6 +712,7 @@ async function main() {
       if (g.cameraSnapPending) { chase.snap(); g.cameraSnapPending = false }
       if (shown.length && meSnap) {
         statsMe = { kart: shown[myIndex], place: meSnap.place, lap: meSnap.lap }
+        lastMeKart = shown[myIndex]
         g.entries.forEach((e, i) => {
           const view = views.get(e.cat), k = shown[i]
           if (!view || !k) return
@@ -623,20 +736,21 @@ async function main() {
           })),
         }
         const dnfNote = g.dnfSeconds > 0 ? `Finish in ${g.dnfSeconds}s` : ''
-        ui.hud(hudState, tuning, records, noteTime > 0 ? note : dnfNote, driveTime)
+        ui.hud(hudState, tuning, records, noteTime > 0 ? note : dnfNote, driveTime, touchActive)
       }
     } else {
-      const running = ui.screen !== 'pause'
-      if (pressed.reset && ui.screen === 'drive' && race.countdown <= 0) {
+      const running = ui.screen !== 'pause' && !blocked
+      if (pressed.reset && ui.screen === 'drive' && !blocked && race.countdown <= 0) {
         putBack(race, 0, course)
         before[0] = { ...race.racers[0].kart }
         chase.snap()
       }
       if (running) for (clock += dt; clock >= STEP; clock -= STEP) tickSolo()
-      if (ui.screen === 'drive') { driveTime += dt; noteTime -= dt }
+      if (ui.screen === 'drive' && running) { driveTime += dt; noteTime -= dt }
 
       const shown = race.racers.map((r, i) => between(before[i], r.kart, Math.min(1, clock / STEP))), me = race.racers[0]
       statsMe = me
+      lastMeKart = shown[0]
       if (running) race.racers.forEach((r, i) => {
         const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
         view.showFur(settings.quality !== 'low' && (i === 0 || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
@@ -648,7 +762,7 @@ async function main() {
       gates.update(race.mode === 'race' && race.countdown <= 0 && !me.finished && !showcase ? me.nextGate : null, now, dt)
       chase.camera.updateMatrixWorld()
       sound.update(race.racers.map((r, i) => ({ kart: r.kart, gas: Math.abs(inputs[i].gas) })), tuning.topSpeed, chase.camera, showcase || !running, 0)
-      if (ui.screen === 'drive') ui.hud(raceToHud(race, 0, shown[0], ''), tuning, records, noteTime > 0 ? note : '', driveTime)
+      if (ui.screen === 'drive') ui.hud(raceToHud(race, 0, shown[0], ''), tuning, records, noteTime > 0 ? note : '', driveTime, touchActive)
       else if (ui.screen === 'results' && !session) ui.standings(race, me)
     }
 
@@ -657,7 +771,7 @@ async function main() {
     stats.update(settings.diagnostics, elapsed, performance.now() - begun, { width: canvas.width, height: canvas.height, quality: settings.quality, triangles, calls }, statsMe)
   }
 
-  if (import.meta.env.DEV) Object.assign(window, { nyankart: { get race() { return session?.role === 'host' ? session.host.currentRace : race }, get session() { return session }, renderer, scene, camera: chase.camera, ui, views } })
+  if (import.meta.env.DEV) Object.assign(window, { nyankart: { get race() { return session?.role === 'host' ? session.host.currentRace : race }, get session() { return session }, renderer, scene, camera: chase.camera, ui, views, touch, controls } })
   toMenu()
   for (const v of views.values()) v.root.visible = true // so that all their materials are ready before the first race
   chase.showcase(race!.racers[0].kart, false, 0, STEP)

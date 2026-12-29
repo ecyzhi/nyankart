@@ -22,15 +22,20 @@ export class Sound {
     const start = () => {
       removeEventListener('keydown', start)
       removeEventListener('pointerdown', start)
+      removeEventListener('touchend', start)
       this.start().catch(e => console.warn('No sound:', e))
     }
+    const wake = () => { if (this.context?.state === 'suspended') void this.context.resume() }
     addEventListener('keydown', start)
     addEventListener('pointerdown', start)
+    addEventListener('touchend', start)
+    addEventListener('pointerdown', wake)
     document.addEventListener('visibilitychange', () => (document.hidden ? this.context?.suspend() : this.context?.resume()))
   }
 
   private async start() {
     const c = (this.context = new AudioContext())
+    void c.resume()
     this.master = new GainNode(c)
     this.master.connect(c.destination)
     const load = async (name: string) => c.decodeAudioData(await bytes(`sounds/${name}.wav`))

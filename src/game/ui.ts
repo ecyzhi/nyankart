@@ -3,7 +3,9 @@ import type { Race, Racer } from '../sim/race.ts'
 import type { KartState, KartTuning, RivalLevel, TrackPlan } from '../sim/types.ts'
 import { url } from './files.ts'
 import type { CatLook } from './kartView.ts'
-import { DEFAULTS, type Records, type Settings } from './store.ts'
+import { defaultSettings, type Records, type Settings } from './store.ts'
+import type { TiltStatus } from './touch.ts'
+import { CONTROL_SCHEMES, type ControlScheme, mirrorLayout } from './touchLayout.ts'
 
 export type Screen = 'menu' | 'choose' | 'tracks' | 'multi-screen' | 'lobby' | 'drive' | 'pause' | 'results'
 export const el = <T extends HTMLElement>(id: string) => {
@@ -25,6 +27,71 @@ export function clock(seconds: number) {
  */
 const TOY = 17
 const PLACES = ['', '1st', '2nd', '3rd', '4th', '5th', '6th']
+
+/** Draws a mini phone diagram for each control scheme card, reflecting Auto-accelerate and Flip L/R live. */
+function schemeDiagram(scheme: ControlScheme, autoGas: boolean, flip: boolean): string {
+  const lx = flip ? 74 : 30
+  const rx = flip ? 32 : 88
+  const bx = flip ? 46 : 74
+  const gx = flip ? 47 : 73
+  const actionIcons = `
+    <circle cx="${rx}" cy="51" r="7.5" fill="var(--yellow)"/>
+    <circle cx="${bx}" cy="54" r="5" fill="#fff4e0" opacity="0.82"/>
+    ${autoGas ? '' : `<circle cx="${gx}" cy="40" r="5.5" fill="#9ef08c"/>`}`
+
+  if (scheme === 'arrows') {
+    const aL = flip ? 67 : 27, aR = flip ? 85 : 45
+    return `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect x="16" y="13" width="88" height="54" rx="8" fill="rgb(255 244 224 / 0.08)" stroke="#fff4e0" stroke-width="3"/>
+      <polygon points="${aL + 11},41 ${aL},51 ${aL + 11},60" fill="#fff4e0"/>
+      <polygon points="${aR},41 ${aR + 11},51 ${aR},60" fill="#fff4e0"/>
+      ${actionIcons}
+    </svg>`
+  }
+  if (scheme === 'wheel') {
+    const wx = flip ? 82 : 38
+    return `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect x="16" y="13" width="88" height="54" rx="8" fill="rgb(255 244 224 / 0.08)" stroke="#fff4e0" stroke-width="3"/>
+      <circle cx="${wx}" cy="46" r="12" fill="none" stroke="#fff4e0" stroke-width="3.2"/>
+      <circle cx="${wx}" cy="46" r="3" fill="#fff4e0"/>
+      <path d="M${wx - 11} 45h22M${wx} 49v9" stroke="#fff4e0" stroke-width="2.6" stroke-linecap="round"/>
+      ${actionIcons}
+    </svg>`
+  }
+  if (scheme === 'tap') {
+    const brakeX = flip ? 88 : 32
+    const driftX = flip ? 32 : 88
+    const gasX = flip ? 46 : 74
+    return `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect x="16" y="13" width="88" height="54" rx="8" fill="rgb(255 244 224 / 0.08)" stroke="#fff4e0" stroke-width="3"/>
+      <line x1="60" y1="17" x2="60" y2="63" stroke="#fff4e0" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.35"/>
+      <circle cx="35" cy="30" r="8" fill="none" stroke="#fff4e0" stroke-width="2" opacity="0.65"/>
+      <circle cx="35" cy="30" r="3.5" fill="#fff4e0"/>
+      <circle cx="85" cy="30" r="8" fill="none" stroke="#fff4e0" stroke-width="2" opacity="0.65"/>
+      <circle cx="85" cy="30" r="3.5" fill="#fff4e0"/>
+      <circle cx="${brakeX}" cy="53" r="5.5" fill="#fff4e0" opacity="0.85"/>
+      <circle cx="${driftX}" cy="53" r="7" fill="var(--yellow)"/>
+      ${autoGas ? '' : `<circle cx="${gasX}" cy="52" r="5.5" fill="#9ef08c"/>`}
+    </svg>`
+  }
+  // tilt
+  const brakeX = flip ? 86 : 34
+  const driftX = flip ? 34 : 86
+  const gasX = flip ? 48 : 72
+  void lx
+  return `<svg viewBox="0 0 120 80" aria-hidden="true">
+    <path d="M12 31c-2-10 4-19 14-21" fill="none" stroke="var(--yellow)" stroke-width="3" stroke-linecap="round"/>
+    <path d="M23 7l5 3-4 4" fill="none" stroke="var(--yellow)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M108 49c2 10-4 19-14 21" fill="none" stroke="var(--yellow)" stroke-width="3" stroke-linecap="round"/>
+    <path d="M97 73l-5-3 4-4" fill="none" stroke="var(--yellow)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="rotate(-8 60 40)">
+      <rect x="20" y="16" width="80" height="48" rx="8" fill="rgb(255 244 224 / 0.08)" stroke="#fff4e0" stroke-width="3"/>
+      <circle cx="${brakeX}" cy="50" r="5.5" fill="#fff4e0" opacity="0.85"/>
+      <circle cx="${driftX}" cy="50" r="7" fill="var(--yellow)"/>
+      ${autoGas ? '' : `<circle cx="${gasX}" cy="49" r="5.5" fill="#9ef08c"/>`}
+    </g>
+  </svg>`
+}
 
 /** Draws a track from above: a light road with a dark edge, and the start line. */
 export function drawMap(canvas: HTMLCanvasElement, track: TrackPlan, size: number) {
@@ -69,12 +136,19 @@ export interface Actions {
   hostRoom(name: string): void; joinRoom(code: string, name: string): void
   lobbyName(name: string): void; lobbyPickCat(id: string): void; lobbyTrack(id: string): void; lobbyRivals(rivals: 'none' | RivalLevel, count: number): void
   lobbyAction(): void; lobbyLeave(): void; backToLobby(): void; copyInvite(): void
+  pickScheme(scheme: ControlScheme): void
+  customizeLayout(): void
+  toggleFullscreen(): void
+  rotateFullscreen(): void
+  rotateExit(): void
 }
 
 /** The menus and the race display. They only show things and pass clicks on; the rules live elsewhere. */
 export class UI {
   screen: Screen = 'menu'
   settingsOpen = false
+  controlsOpen = false
+  editingLayout = false
   private settings: Settings
   private readonly cats: CatLook[]
   private readonly tracks: TrackPlan[]
@@ -82,7 +156,9 @@ export class UI {
   private readonly plate = document.createElement('canvas')
   private readonly dots: HTMLElement[]
   private lastFocus: HTMLElement | null = null
+  private controlsReturnToSettings = false
   private lobbyMyName = ''
+  private tiltStatus: TiltStatus = 'idle'
   private readonly act: Actions
 
   constructor(cats: CatLook[], tracks: TrackPlan[], track: TrackPlan, settings: Settings, act: Actions) {
@@ -95,6 +171,9 @@ export class UI {
     on('race', act.race); on('roam', act.roam); on('multi', act.multi); on('cat', act.choose); on('track', act.tracks); on('track-chosen', act.back); on('again', act.race)
     on('resume', act.resume); on('restart', act.restart); on('to-menu', act.menu); on('results-menu', act.menu); on('results-lobby', act.backToLobby); on('chosen', act.back)
     on('multi-back', act.back); on('copy-link', act.copyInvite); on('lobby-go', act.lobbyAction); on('lobby-leave', act.lobbyLeave)
+    on('pause-fullscreen', act.toggleFullscreen)
+    on('rotate-lock', act.rotateFullscreen)
+    on('rotate-menu', act.rotateExit)
 
     const nameInput = el<HTMLInputElement>('player-name')
     const lobbyNameInput = el<HTMLInputElement>('lobby-name')
@@ -129,8 +208,18 @@ export class UI {
     lobbyCount.addEventListener('change', sendRivals)
 
     for (const b of document.querySelectorAll('[data-open=settings]')) b.addEventListener('click', () => this.openSettings())
+    for (const b of document.querySelectorAll('[data-open=controls]')) b.addEventListener('click', () => this.openControls(false))
+    on('settings-controls', () => this.openControls(true))
     on('settings-done', () => this.closeSettings())
-    on('settings-reset', () => { this.settings = { ...DEFAULTS, cat: this.settings.cat, track: this.settings.track, playerName: this.settings.playerName }; this.fillSettings(); act.settings(this.settings) })
+    on('controls-done', () => this.closeControls())
+    on('settings-reset', () => {
+      const fresh = defaultSettings()
+      this.settings = { ...fresh, cat: this.settings.cat, track: this.settings.track, playerName: this.settings.playerName }
+      this.fillSettings()
+      act.settings(this.settings)
+    })
+
+    this.initControlsModal()
 
     for (const c of cats) {
       const makeCard = (click: () => void, attr: 'cat' | 'lobbyCat') => {
@@ -166,10 +255,10 @@ export class UI {
         act.settings(this.settings)
       })
     document.addEventListener('focusin', e => { if (e.target instanceof HTMLButtonElement && this.screen !== 'drive') act.sound('ui_move') })
-    document.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('button')) act.sound('ui_click') })
+    document.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('button:not(.touch-btn)')) act.sound('ui_click') })
     document.addEventListener('keydown', e => {
       const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key], at = document.activeElement
-      if (!step || !this.menuOpen) return
+      if (!step || !this.menuOpen || this.editingLayout) return
       if (at instanceof HTMLSelectElement || (at instanceof HTMLInputElement && (at.type === 'text' || (at.type === 'range' && /Left|Right/.test(e.key))))) return
       e.preventDefault()
       this.moveFocus(step)
@@ -188,6 +277,97 @@ export class UI {
     this.useTrack(track)
   }
 
+  private initControlsModal() {
+    const cards = el('scheme-cards')
+    for (const info of CONTROL_SCHEMES) {
+      const card = document.createElement('button')
+      card.type = 'button'
+      card.className = 'scheme-card'
+      card.role = 'radio'
+      card.dataset.scheme = info.id
+      card.innerHTML = `<span class="scheme-head">${info.title}</span><div class="scheme-art"></div><span class="scheme-mode"></span><span class="scheme-badge">Selected</span>`
+      card.addEventListener('click', () => {
+        this.settings = { ...this.settings, controlScheme: info.id }
+        this.fillSettings()
+        this.act.pickScheme(info.id)
+        this.act.settings(this.settings)
+      })
+      cards.append(card)
+    }
+
+    const sens = el<HTMLInputElement>('ctrl-sensitivity')
+    const opacity = el<HTMLInputElement>('ctrl-opacity')
+    const autoGas = el<HTMLInputElement>('ctrl-auto-gas')
+    const flip = el<HTMLInputElement>('ctrl-flip')
+    const touchMode = el<HTMLSelectElement>('ctrl-touch-mode')
+
+    sens.addEventListener('input', () => {
+      this.settings = { ...this.settings, steerSensitivity: Number(sens.value) / 100 }
+      this.fillSettings()
+      this.act.settings(this.settings)
+    })
+    opacity.addEventListener('input', () => {
+      this.settings = { ...this.settings, touchOpacity: Number(opacity.value) / 100 }
+      this.fillSettings()
+      this.act.settings(this.settings)
+    })
+    autoGas.addEventListener('change', () => {
+      this.settings = { ...this.settings, autoAccelerate: autoGas.checked }
+      this.fillSettings()
+      this.act.settings(this.settings)
+    })
+    flip.addEventListener('change', () => {
+      this.settings = {
+        ...this.settings,
+        flipControls: flip.checked,
+        touchLayout: mirrorLayout(this.settings.touchLayout),
+      }
+      this.fillSettings()
+      this.act.settings(this.settings)
+    })
+    touchMode.addEventListener('change', () => {
+      this.settings = { ...this.settings, touchMode: touchMode.value as Settings['touchMode'] }
+      this.fillSettings()
+      this.act.settings(this.settings)
+    })
+    el('ctrl-custom').addEventListener('click', () => this.act.customizeLayout())
+    el('ctrl-reset').addEventListener('click', () => {
+      const fresh = defaultSettings()
+      this.settings = {
+        ...this.settings,
+        controlScheme: fresh.controlScheme,
+        autoAccelerate: fresh.autoAccelerate,
+        steerSensitivity: fresh.steerSensitivity,
+        flipControls: fresh.flipControls,
+        touchOpacity: fresh.touchOpacity,
+        touchLayout: {},
+      }
+      this.fillSettings()
+      this.act.settings(this.settings)
+    })
+  }
+
+  syncSettings(settings: Settings) {
+    this.settings = settings
+    this.fillSettings()
+  }
+
+  setTiltStatus(status: TiltStatus) {
+    this.tiltStatus = status
+    this.renderTiltStatus()
+  }
+
+  private renderTiltStatus() {
+    const box = el('tilt-status')
+    if (this.settings.controlScheme !== 'tilt') { box.hidden = true; return }
+    box.hidden = false
+    if (this.tiltStatus === 'active') box.textContent = 'Tilt sensor active. Tap Zero while driving to recenter.'
+    else if (this.tiltStatus === 'needs-permission') box.textContent = 'Tap Tilt to steer again or Enable tilt while driving to allow motion access.'
+    else if (this.tiltStatus === 'denied') box.textContent = 'Motion access was blocked by the browser. Allow Motion & Orientation in site settings.'
+    else if (this.tiltStatus === 'unsupported') box.textContent = 'This device has no tilt sensor. Try Directional, Steering wheel, or Tap to steer.'
+    else box.textContent = 'Tilt your phone like a steering wheel once the race starts.'
+  }
+
   useTrack(track: TrackPlan) {
     this.track = track
     this.settings.track = track.id
@@ -196,11 +376,11 @@ export class UI {
     for (const b of document.querySelectorAll<HTMLElement>('.track')) b.setAttribute('aria-pressed', String(b.dataset.track === track.id))
   }
 
-  get menuOpen() { return this.settingsOpen || this.screen !== 'drive' }
+  get menuOpen() { return this.settingsOpen || this.controlsOpen || this.editingLayout || this.screen !== 'drive' }
 
   /** Arrow keys and a gamepad step through whatever menu is open. */
   moveFocus(step: number) {
-    const panel = this.settingsOpen ? el('settings') : el(this.screen)
+    const panel = this.controlsOpen ? el('controls-modal') : this.settingsOpen ? el('settings') : el(this.screen)
     const all = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), select, input')].filter(e => e.offsetParent !== null)
     const at = all.indexOf(document.activeElement as HTMLElement)
     all[at < 0 ? 0 : (at + step + all.length) % all.length]?.focus()
@@ -213,10 +393,10 @@ export class UI {
 
   go(screen: Screen) {
     this.screen = screen
-    for (const s of ['menu', 'choose', 'tracks', 'multi-screen', 'lobby', 'pause', 'results'] as const) show(s, s === screen)
-    show('hud', screen === 'drive' || screen === 'pause')
+    for (const s of ['menu', 'choose', 'tracks', 'multi-screen', 'lobby', 'pause', 'results'] as const) show(s, s === screen && !this.editingLayout)
+    show('hud', (screen === 'drive' || screen === 'pause') && !this.editingLayout)
     if (screen === 'drive') (document.activeElement as HTMLElement | null)?.blur()
-    else el(screen).querySelector<HTMLElement>(screen === 'choose' || screen === 'tracks' ? '[aria-pressed=true]' : 'button:not(:disabled)')?.focus()
+    else if (!this.editingLayout) el(screen).querySelector<HTMLElement>(screen === 'choose' || screen === 'tracks' ? '[aria-pressed=true]' : 'button:not(:disabled)')?.focus()
   }
 
   openSettings() {
@@ -229,6 +409,51 @@ export class UI {
     this.settingsOpen = false
     show('settings', false)
     this.lastFocus?.focus()
+  }
+
+  openControls(fromSettings = false) {
+    if (!fromSettings) this.lastFocus = document.activeElement as HTMLElement
+    this.controlsReturnToSettings = fromSettings
+    if (fromSettings) {
+      this.settingsOpen = false
+      show('settings', false)
+    }
+    this.controlsOpen = true
+    this.fillSettings()
+    show('controls-modal', true)
+    el('controls-modal').querySelector<HTMLElement>('[aria-checked=true]')?.focus()
+  }
+
+  closeControls() {
+    this.controlsOpen = false
+    show('controls-modal', false)
+    if (this.controlsReturnToSettings) {
+      this.controlsReturnToSettings = false
+      this.settingsOpen = true
+      show('settings', true)
+      el('settings-controls').focus()
+    } else {
+      this.lastFocus?.focus()
+    }
+  }
+
+  setLayoutEditing(editing: boolean) {
+    this.editingLayout = editing
+    show('controls-modal', !editing && this.controlsOpen)
+    for (const s of ['menu', 'choose', 'tracks', 'multi-screen', 'lobby', 'pause', 'results'] as const) show(s, !editing && s === this.screen)
+    show('hud', !editing && (this.screen === 'drive' || this.screen === 'pause'))
+  }
+
+  setRotateOverlay(visible: boolean, note: string, canLock: boolean) {
+    show('rotate-overlay', visible)
+    text('rotate-note', note)
+    show('rotate-lock', canLock)
+    text('rotate-menu', this.editingLayout ? 'Back to controls' : 'Back to menu')
+  }
+
+  setFullscreenButton(available: boolean, active: boolean) {
+    show('pause-fullscreen', available)
+    text('pause-fullscreen', active ? 'Exit full screen' : 'Full screen')
   }
 
   toggleDiagnostics() {
@@ -246,6 +471,30 @@ export class UI {
         input.nextElementSibling!.textContent = input.value
       } else input.value = String(value)
     }
+
+    // Keep the visual Controls modal in sync with Settings.
+    const sens = el<HTMLInputElement>('ctrl-sensitivity')
+    sens.value = String(Math.round(this.settings.steerSensitivity * 100))
+    text('ctrl-sensitivity-out', `${sens.value}%`)
+
+    const opacity = el<HTMLInputElement>('ctrl-opacity')
+    opacity.value = String(Math.round(this.settings.touchOpacity * 100))
+    text('ctrl-opacity-out', `${opacity.value}%`)
+
+    el<HTMLInputElement>('ctrl-auto-gas').checked = this.settings.autoAccelerate
+    el<HTMLInputElement>('ctrl-flip').checked = this.settings.flipControls
+    el<HTMLSelectElement>('ctrl-touch-mode').value = this.settings.touchMode
+
+    const modeLabel = this.settings.autoAccelerate ? 'Auto-accelerate' : 'Manual gas'
+    for (const card of document.querySelectorAll<HTMLElement>('.scheme-card')) {
+      const scheme = card.dataset.scheme as ControlScheme
+      const active = scheme === this.settings.controlScheme
+      card.setAttribute('aria-checked', String(active))
+      card.classList.toggle('selected', active)
+      card.querySelector('.scheme-art')!.innerHTML = schemeDiagram(scheme, this.settings.autoAccelerate, this.settings.flipControls)
+      card.querySelector('.scheme-mode')!.textContent = modeLabel
+    }
+    this.renderTiltStatus()
   }
   private markCat() {
     for (const b of document.querySelectorAll<HTMLElement>('[data-cat]')) b.setAttribute('aria-pressed', String(b.dataset.cat === this.settings.cat))
@@ -335,7 +584,7 @@ export class UI {
 
   private lookById(catId: string) { return this.cats.find(c => c.id === catId) ?? this.cats[0] }
 
-  hud(state: HudState, tuning: KartTuning, records: Records, note: string, driveTime: number) {
+  hud(state: HudState, tuning: KartTuning, records: Records, note: string, driveTime: number, touchActive = false) {
     const me = state.racers[state.meIndex], k = state.kart, racing = state.mode === 'race', boosting = k.boostTime > 0
     const online = !!state.netLabel
     text('kmh', ((Math.abs(k.speed) * 3.6) / TOY).toFixed(1))
@@ -350,7 +599,7 @@ export class UI {
     text('time', clock(me.raceTime))
     text('best', online ? 'Online race' : `Best lap ${records.bestLap > 0 ? clock(records.bestLap) : '-'}`)
     text('last', me.lastLap > 0 ? `Last lap ${clock(me.lastLap)}` : '')
-    show('keys', this.settings.hints && driveTime < 16)
+    show('keys', !touchActive && this.settings.hints && driveTime < 16)
 
     const { centre: [cx, cz], scalePerMetre } = this.track.map
     const dot = (d: HTMLElement, on: boolean, x = 0, z = 0, color = '', isMe = false) => {
@@ -366,7 +615,8 @@ export class UI {
       dot(this.dots[i + 1], !!r, r?.x, r?.z, r ? this.lookById(r.cat).mapColor : '', i === state.meIndex)
     }
     text('count', racing && state.countdown > 0 ? String(Math.ceil(state.countdown - 1e-9)) : '')
-    text('note', me.wrongWay && racing ? 'Wrong way!' : racing && state.countdown <= 0 && me.offTrack && !me.finished ? 'Follow the white dot on the map' : racing && me.missed ? 'You missed a checkpoint: press R' : note)
+    const missedText = touchActive ? 'You missed a checkpoint: tap ↺' : 'You missed a checkpoint: press R'
+    text('note', me.wrongWay && racing ? 'Wrong way!' : racing && state.countdown <= 0 && me.offTrack && !me.finished ? 'Follow the white dot on the map' : racing && me.missed ? missedText : note)
   }
 
   results(race: Race, me: Racer, records: Records, record: boolean) {

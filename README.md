@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints. `npm test` checks the driving, tracks, races and multiplayer netcode, and `npm run build` writes the static site to `dist`. Add `?cat=ginger`, `ragdoll`, `calico`, `tuxedo` or `snow` to the address for another cat, `?track=night`, `kitchen` or `playroom` for another track, `?room=<CODE>` to join a friend's lobby directly, and `?auto` to let the cat drive itself. **F3** shows a line of diagnostics along the top.
+Then open the address it prints. `npm test` checks the driving, tracks, races, touch controls and multiplayer netcode, and `npm run build` writes the static site to `dist`. Add `?cat=ginger`, `ragdoll`, `calico`, `tuxedo` or `snow` to the address for another cat, `?track=night`, `kitchen` or `playroom` for another track, `?room=<CODE>` to join a friend's lobby directly, `?touch` to show the mobile controls on desktop, and `?auto` to let the cat drive itself. **F3** shows a line of diagnostics along the top.
 
 ## Code
 
