@@ -3,7 +3,7 @@ import type { KartInput } from '../sim/types.ts'
 
 export type ControlScheme = 'arrows' | 'wheel' | 'tap' | 'tilt'
 export type TouchMode = 'auto' | 'on' | 'off'
-export type ControlId = 'left' | 'right' | 'wheel' | 'drift' | 'brake' | 'gas' | 'pause' | 'reset' | 'camera'
+export type ControlId = 'left' | 'right' | 'wheel' | 'drift' | 'brake' | 'driftL' | 'brakeL' | 'gas' | 'pause' | 'reset' | 'camera'
 
 export interface ControlSlot {
   /** Normalized center X (0..1 across viewport width). */
@@ -63,13 +63,15 @@ export const CONTROL_LABELS: Record<ControlId, string> = {
   wheel: 'Steering wheel',
   drift: 'Drift',
   brake: 'Brake / Reverse',
+  driftL: 'Drift (Left)',
+  brakeL: 'Brake (Left)',
   gas: 'Gas',
   pause: 'Pause',
   reset: 'Back on track',
   camera: 'Look at cat',
 }
 
-export const ALL_CONTROL_IDS: readonly ControlId[] = ['left', 'right', 'wheel', 'drift', 'brake', 'gas', 'pause', 'reset', 'camera']
+export const ALL_CONTROL_IDS: readonly ControlId[] = ['left', 'right', 'wheel', 'drift', 'brake', 'driftL', 'brakeL', 'gas', 'pause', 'reset', 'camera']
 
 const SLOT_MIN_X = 0.04
 const SLOT_MAX_X = 0.96
@@ -107,6 +109,7 @@ export function activeControlIds(scheme: ControlScheme, autoAccelerate: boolean)
   const ids: ControlId[] = []
   if (scheme === 'arrows') ids.push('left', 'right')
   else if (scheme === 'wheel') ids.push('wheel')
+  if (scheme === 'tap') ids.push('driftL', 'brakeL')
   ids.push('drift', 'brake')
   if (!autoAccelerate) ids.push('gas')
   ids.push('pause', 'reset', 'camera')
@@ -137,6 +140,8 @@ export function defaultLayout(scheme: ControlScheme, autoAccelerate: boolean, fl
     wheel: { x: 0.165, y: 0.72, scale: 1 },
     drift: { x: 0.89, y: 0.76, scale: 1 },
     brake: autoAccelerate ? { x: 0.735, y: 0.81, scale: 1 } : { x: 0.655, y: 0.82, scale: 1 },
+    driftL: { x: 0.11, y: 0.76, scale: 1 },
+    brakeL: { x: 0.255, y: 0.82, scale: 1 },
     gas: { x: 0.76, y: 0.65, scale: 1 },
     // Top-left keeps utility controls clear of the F3 diagnostic bar (top-center) and combined lap+map (top-right).
     pause: { x: 0.055, y: 0.11, scale: 1 },
@@ -144,8 +149,19 @@ export function defaultLayout(scheme: ControlScheme, autoAccelerate: boolean, fl
     camera: { x: 0.195, y: 0.11, scale: 1 },
   }
 
-  // Tap and Tilt free up the left thumb, so split Brake left and Drift/Gas right for a balanced grip.
-  if (scheme === 'tap' || scheme === 'tilt') {
+  // Tap to steer puts Drift and Brake on both sides so whichever thumb is steering, the free thumb can drift or brake.
+  if (scheme === 'tap') {
+    base.driftL = { x: 0.11, y: 0.76, scale: 1 }
+    base.brakeL = { x: 0.255, y: 0.82, scale: 1 }
+    base.drift = { x: 0.89, y: 0.76, scale: 1 }
+    if (autoAccelerate) {
+      base.brake = { x: 0.745, y: 0.82, scale: 1 }
+    } else {
+      base.brake = { x: 0.65, y: 0.82, scale: 1 }
+      base.gas = { x: 0.76, y: 0.64, scale: 1 }
+    }
+  } else if (scheme === 'tilt') {
+    // Tilt frees up the left thumb, so split Brake left and Drift/Gas right for a balanced grip.
     base.brake = { x: 0.12, y: 0.77, scale: 1 }
     if (autoAccelerate) {
       base.drift = { x: 0.885, y: 0.76, scale: 1 }
@@ -158,7 +174,7 @@ export function defaultLayout(scheme: ControlScheme, autoAccelerate: boolean, fl
   if (!flip) return base
 
   const flipped: Record<ControlId, ControlSlot> = { ...base }
-  for (const id of ['left', 'right', 'wheel', 'drift', 'brake', 'gas'] as const) {
+  for (const id of ['left', 'right', 'wheel', 'drift', 'brake', 'driftL', 'brakeL', 'gas'] as const) {
     flipped[id] = clampSlot({ ...base[id], x: 1 - base[id].x })
   }
   // Keep '<' on the left of '>' even when moved to the right thumb side.

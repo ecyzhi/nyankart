@@ -54,6 +54,7 @@ function buttonMarkup(id: ControlId): string {
         </svg>
         <i class="wheel-puck" aria-hidden="true"></i>`
     case 'drift':
+    case 'driftL':
       return `
         <svg class="drift-ring" viewBox="0 0 96 96" aria-hidden="true">
           <circle class="ring-bg" cx="48" cy="48" r="${DRIFT_RING_R}"/>
@@ -65,6 +66,7 @@ function buttonMarkup(id: ControlId): string {
         </svg>
         <span class="ctrl-label">DRIFT</span>`
     case 'brake':
+    case 'brakeL':
       return `
         <svg class="ctrl-icon" viewBox="0 0 64 64" aria-hidden="true">
           <rect x="17" y="14" width="30" height="36" rx="7" fill="none" stroke="currentColor" stroke-width="4.5"/>
@@ -111,8 +113,7 @@ export class TouchController {
   private readonly buttons = new Map<ControlId, HTMLButtonElement>()
   private readonly wheelSvg: SVGElement
   private readonly wheelPuck: HTMLElement
-  private readonly driftRing: SVGCircleElement
-  private readonly driftLabel: HTMLElement
+  private readonly driftVisuals: { btn: HTMLButtonElement; ring: SVGCircleElement; label: HTMLElement }[]
 
   private config: TouchConfig
   private enabled = false
@@ -127,7 +128,7 @@ export class TouchController {
   }
 
   private readonly steerPointers = new Map<number, 'left' | 'right' | null>()
-  private readonly actionPointers = new Map<number, 'drift' | 'brake' | 'gas'>()
+  private readonly actionPointers = new Map<number, 'drift' | 'driftL' | 'brake' | 'brakeL' | 'gas'>()
   private wheelPointer: { id: number; centerX: number; radius: number } | null = null
   private pending: TouchActions = { pause: false, reset: false, flipCamera: false }
 
@@ -195,7 +196,9 @@ export class TouchController {
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = `touch-btn ctrl-${id}`
-      if (id === 'pause' || id === 'reset' || id === 'camera') btn.classList.add('ctrl-util')
+      if (id === 'driftL') btn.classList.add('ctrl-drift')
+      else if (id === 'brakeL') btn.classList.add('ctrl-brake')
+      else if (id === 'pause' || id === 'reset' || id === 'camera') btn.classList.add('ctrl-util')
       btn.dataset.ctrl = id
       btn.setAttribute('aria-label', CONTROL_LABELS[id])
       btn.innerHTML = buttonMarkup(id)
@@ -206,8 +209,14 @@ export class TouchController {
 
     this.wheelSvg = this.buttons.get('wheel')!.querySelector<SVGElement>('.wheel-svg')!
     this.wheelPuck = this.buttons.get('wheel')!.querySelector<HTMLElement>('.wheel-puck')!
-    this.driftRing = this.buttons.get('drift')!.querySelector<SVGCircleElement>('.ring-fill')!
-    this.driftLabel = this.buttons.get('drift')!.querySelector<HTMLElement>('.ctrl-label')!
+    this.driftVisuals = (['drift', 'driftL'] as const).map(id => {
+      const btn = this.buttons.get(id)!
+      return {
+        btn,
+        ring: btn.querySelector<SVGCircleElement>('.ring-fill')!,
+        label: btn.querySelector<HTMLElement>('.ctrl-label')!,
+      }
+    })
 
     this.bindTapLayer()
     this.bindSteerZone()
@@ -374,20 +383,22 @@ export class TouchController {
       this.tiltDot.style.left = `${(50 + steer * 44).toFixed(1)}%`
     }
 
-    // Drift charge ring + ready/boost glow
+    // Drift charge ring + ready/boost glow (mirrored across right and left drift buttons in Tap mode)
     if (kart && tuning) {
-      const driftBtn = this.buttons.get('drift')!
       const boosting = kart.boostTime > 0
       const ready = !boosting && kart.driftTime > tuning.drift.chargeTime
       const fill = boosting
         ? clamp(kart.boostTime / tuning.drift.maxBoostTime, 0, 1)
         : clamp((kart.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime, 0, 1)
       const dash = (DRIFT_RING_C * (1 - fill)).toFixed(1)
-      if (this.driftRing.style.strokeDashoffset !== dash) this.driftRing.style.strokeDashoffset = dash
       const charge = boosting ? 'boost' : ready ? 'ready' : fill > 0.02 ? 'charging' : ''
-      if (driftBtn.dataset.charge !== charge) driftBtn.dataset.charge = charge
       const label = boosting ? 'BOOST' : ready ? 'GO!' : 'DRIFT'
-      if (this.driftLabel.textContent !== label) this.driftLabel.textContent = label
+      for (const d of this.driftVisuals) {
+        if (d.btn.hidden) continue
+        if (d.ring.style.strokeDashoffset !== dash) d.ring.style.strokeDashoffset = dash
+        if (d.btn.dataset.charge !== charge) d.btn.dataset.charge = charge
+        if (d.label.textContent !== label) d.label.textContent = label
+      }
       if (ready && !this.wasBoostReady) buzz(14)
       this.wasBoostReady = ready
     }
@@ -494,7 +505,7 @@ export class TouchController {
         buzz(6)
         return
       }
-      if (id === 'drift' || id === 'brake' || id === 'gas') {
+      if (id === 'drift' || id === 'driftL' || id === 'brake' || id === 'brakeL' || id === 'gas') {
         this.actionPointers.set(e.pointerId, id)
         this.recomputeActions()
         buzz(8)
@@ -620,8 +631,8 @@ export class TouchController {
   private recomputeActions() {
     let drift = false, brake = false, gas = false
     for (const act of this.actionPointers.values()) {
-      if (act === 'drift') drift = true
-      else if (act === 'brake') brake = true
+      if (act === 'drift' || act === 'driftL') drift = true
+      else if (act === 'brake' || act === 'brakeL') brake = true
       else if (act === 'gas') gas = true
     }
     this.state.drift = drift
@@ -631,12 +642,15 @@ export class TouchController {
   }
 
   private syncPressedClasses() {
+    const held = new Set(this.actionPointers.values())
     this.buttons.get('left')!.classList.toggle('pressed', this.state.left)
     this.buttons.get('right')!.classList.toggle('pressed', this.state.right)
     this.buttons.get('wheel')!.classList.toggle('pressed', this.wheelPointer !== null)
-    this.buttons.get('drift')!.classList.toggle('pressed', this.state.drift)
-    this.buttons.get('brake')!.classList.toggle('pressed', this.state.brake)
-    this.buttons.get('gas')!.classList.toggle('pressed', this.state.gas)
+    this.buttons.get('drift')!.classList.toggle('pressed', held.has('drift'))
+    this.buttons.get('driftL')!.classList.toggle('pressed', held.has('driftL'))
+    this.buttons.get('brake')!.classList.toggle('pressed', held.has('brake'))
+    this.buttons.get('brakeL')!.classList.toggle('pressed', held.has('brakeL'))
+    this.buttons.get('gas')!.classList.toggle('pressed', held.has('gas'))
     this.tapLeftGlow.classList.toggle('pressed', this.state.left)
     this.tapRightGlow.classList.toggle('pressed', this.state.right)
   }

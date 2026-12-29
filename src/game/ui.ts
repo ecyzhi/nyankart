@@ -59,19 +59,19 @@ function schemeDiagram(scheme: ControlScheme, autoGas: boolean, flip: boolean): 
     </svg>`
   }
   if (scheme === 'tap') {
-    const brakeX = flip ? 88 : 32
-    const driftX = flip ? 32 : 88
-    const gasX = flip ? 46 : 74
+    const gasX = flip ? 42 : 78
     return `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect x="16" y="13" width="88" height="54" rx="8" fill="rgb(255 244 224 / 0.08)" stroke="#fff4e0" stroke-width="3"/>
       <line x1="60" y1="17" x2="60" y2="63" stroke="#fff4e0" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.35"/>
-      <circle cx="35" cy="30" r="8" fill="none" stroke="#fff4e0" stroke-width="2" opacity="0.65"/>
-      <circle cx="35" cy="30" r="3.5" fill="#fff4e0"/>
-      <circle cx="85" cy="30" r="8" fill="none" stroke="#fff4e0" stroke-width="2" opacity="0.65"/>
-      <circle cx="85" cy="30" r="3.5" fill="#fff4e0"/>
-      <circle cx="${brakeX}" cy="53" r="5.5" fill="#fff4e0" opacity="0.85"/>
-      <circle cx="${driftX}" cy="53" r="7" fill="var(--yellow)"/>
-      ${autoGas ? '' : `<circle cx="${gasX}" cy="52" r="5.5" fill="#9ef08c"/>`}
+      <circle cx="35" cy="29" r="7.5" fill="none" stroke="#fff4e0" stroke-width="2" opacity="0.65"/>
+      <circle cx="35" cy="29" r="3" fill="#fff4e0"/>
+      <circle cx="85" cy="29" r="7.5" fill="none" stroke="#fff4e0" stroke-width="2" opacity="0.65"/>
+      <circle cx="85" cy="29" r="3" fill="#fff4e0"/>
+      <circle cx="29" cy="53" r="6.5" fill="var(--yellow)"/>
+      <circle cx="43" cy="55" r="4.8" fill="#fff4e0" opacity="0.85"/>
+      <circle cx="77" cy="55" r="4.8" fill="#fff4e0" opacity="0.85"/>
+      <circle cx="91" cy="53" r="6.5" fill="var(--yellow)"/>
+      ${autoGas ? '' : `<circle cx="${gasX}" cy="43" r="4.8" fill="#9ef08c"/>`}
     </svg>`
   }
   // tilt

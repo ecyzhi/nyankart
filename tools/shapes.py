@@ -45,15 +45,16 @@ ball = lambda r, n=24: lambda bm: bmesh.ops.create_uvsphere(bm, u_segments=n, v_
 lay = Matrix.Rotation(math.pi / 2, 4, "Y")
 
 
-def lathe(line, n=28):
+def lathe(line, n=28, cap=True):
     """Turns a line of (radius, height) round the upright axis."""
     def make(bm):
         rings = [[bm.verts.new((r * math.cos(a * math.tau / n), r * math.sin(a * math.tau / n), z)) for a in range(n)] for r, z in line]
         for a, b in zip(rings, rings[1:]):
             for i in range(n):
                 bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
-        for ring, flip in ((rings[0], True), (rings[-1], False)):
-            bm.faces.new(reversed(ring) if flip else ring)
+        if cap:
+            for ring, flip in ((rings[0], True), (rings[-1], False)):
+                bm.faces.new(reversed(ring) if flip else ring)
     return make
 
 

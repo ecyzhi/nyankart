@@ -173,7 +173,13 @@ export class Rooms {
         o.material = floor
         o.castShadow = false
       } else {
-        if (o.name.startsWith('SM_Rug')) o.castShadow = false // flat rugs lie flush on the floor and cost 73k shadow tris
+        if (o.name.startsWith('SM_Rug') || o.name === 'Rug' || o.parent?.name === 'Rug') o.castShadow = false // flat rugs lie flush on the floor and cost 73k shadow tris
+        if (m.name === 'S_carpet_RugDark') {
+          stripFlatBottom(o.geometry, 0.095) // removes the accidental coplanar y=0.09 ring cap that Z-fought with RugLight
+          m.polygonOffset = true
+          m.polygonOffsetFactor = -1
+          m.polygonOffsetUnits = -1
+        }
         if (!done.has(m)) {
           done.add(m)
           if (this.surfaces[m.name]) dress(m, this.surfaces[m.name], this.sharpness)
@@ -282,4 +288,17 @@ function aim(light: THREE.DirectionalLight, box: THREE.Box3, from: THREE.Vector3
   const seen = box.clone().applyMatrix4(c.matrixWorld.clone().invert())
   ;[c.left, c.right, c.bottom, c.top, c.near, c.far] = [seen.min.x, seen.max.x, seen.min.y, seen.max.y, -seen.max.z - 1, -seen.min.z + 1]
   c.updateProjectionMatrix()
+}
+
+/** Drops flat bottom-cap triangles below `maxY` that sit coplanar with the surface underneath (prevents carpet Z-fighting). */
+function stripFlatBottom(geometry: THREE.BufferGeometry, maxY: number) {
+  const pos = geometry.getAttribute('position'), index = geometry.getIndex()
+  if (!pos || !index) return
+  const kept: number[] = []
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2)
+    if (pos.getY(a) < maxY && pos.getY(b) < maxY && pos.getY(c) < maxY) continue
+    kept.push(a, b, c)
+  }
+  if (kept.length !== index.count) geometry.setIndex(kept)
 }

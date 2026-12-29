@@ -265,7 +265,7 @@ def bedroom():
     add(P, torus(9, 0.8, 40, 10), G(80.6, -14, 28), BRASS, Matrix.Rotation(math.pi / 2, 4, "Y"), smooth=True), add(P, rod(9, 9, 0.3, 40), G(81.2, -14, 28), paint("Mirror", "DDE6F0", 0.04, 1.0), Matrix.Rotation(math.pi / 2, 4, "Y"))
     prop("Dresser", P)
     P = []
-    add(P, lathe([(26, 0), (26, 0.05), (25.6, 0.09), (0.1, 0.09)], 64), G(2, 27), rug, smooth=False), add(P, lathe([(21, 0.09), (20.8, 0.12), (17.2, 0.12), (17, 0.09)], 64), G(2, 27), rug2), add(P, lathe([(10, 0.09), (9.8, 0.12), (0.1, 0.12)], 48), G(2, 27), rug2)
+    add(P, lathe([(26, 0), (26, 0.05), (25.6, 0.09), (0.1, 0.09)], 64), G(2, 27), rug, smooth=False), add(P, lathe([(21, 0.09), (20.8, 0.12), (17.2, 0.12), (17, 0.09)], 64, cap=False), G(2, 27), rug2), add(P, lathe([(10, 0.09), (9.8, 0.12), (0.1, 0.12)], 48), G(2, 27), rug2)
     prop("Rug", P)
     P = []
     for (ax, az), (bx, bz) in (((82, 42), (46, 78)), ((46, 78), (-46, 78)), ((-46, 78), (-82, 42))):

@@ -90,10 +90,19 @@ test('flip keeps left arrow to the left of right arrow in both default and custo
 test('active controls match every scheme and auto-accelerate mode', () => {
   assert.ok(activeControlIds('arrows', true).includes('left'))
   assert.ok(!activeControlIds('arrows', true).includes('gas'))
+  assert.ok(!activeControlIds('arrows', true).includes('driftL'))
   assert.ok(activeControlIds('arrows', false).includes('gas'))
   assert.ok(activeControlIds('wheel', true).includes('wheel'))
-  assert.ok(!activeControlIds('tap', true).includes('left'))
+  const tapIds = activeControlIds('tap', true)
+  assert.ok(!tapIds.includes('left'))
+  for (const id of ['drift', 'brake', 'driftL', 'brakeL'] as const) {
+    assert.ok(tapIds.includes(id), `expected tap controls to include ${id}`)
+  }
+  const tapLayout = defaultLayout('tap', true, false)
+  assert.ok(tapLayout.driftL.x < 0.5 && tapLayout.brakeL.x < 0.5, 'left tap buttons sit on the left half')
+  assert.ok(tapLayout.drift.x > 0.5 && tapLayout.brake.x > 0.5, 'right tap buttons sit on the right half')
   assert.ok(!activeControlIds('tilt', true).includes('wheel'))
+  assert.ok(!activeControlIds('tilt', true).includes('driftL'))
   for (const id of ['pause', 'reset', 'camera'] as const) {
     assert.ok(activeControlIds('tap', true).includes(id))
   }
