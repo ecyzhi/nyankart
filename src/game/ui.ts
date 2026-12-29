@@ -148,6 +148,7 @@ export class UI {
   screen: Screen = 'menu'
   settingsOpen = false
   controlsOpen = false
+  fsHelpOpen = false
   editingLayout = false
   private settings: Settings
   private readonly cats: CatLook[]
@@ -171,7 +172,8 @@ export class UI {
     on('race', act.race); on('roam', act.roam); on('multi', act.multi); on('cat', act.choose); on('track', act.tracks); on('track-chosen', act.back); on('again', act.race)
     on('resume', act.resume); on('restart', act.restart); on('to-menu', act.menu); on('results-menu', act.menu); on('results-lobby', act.backToLobby); on('chosen', act.back)
     on('multi-back', act.back); on('copy-link', act.copyInvite); on('lobby-go', act.lobbyAction); on('lobby-leave', act.lobbyLeave)
-    on('pause-fullscreen', act.toggleFullscreen)
+    for (const b of document.querySelectorAll('[data-fullscreen]')) b.addEventListener('click', act.toggleFullscreen)
+    on('fs-help-done', () => this.closeFsHelp())
     on('rotate-lock', act.rotateFullscreen)
     on('rotate-menu', act.rotateExit)
 
@@ -376,11 +378,11 @@ export class UI {
     for (const b of document.querySelectorAll<HTMLElement>('.track')) b.setAttribute('aria-pressed', String(b.dataset.track === track.id))
   }
 
-  get menuOpen() { return this.settingsOpen || this.controlsOpen || this.editingLayout || this.screen !== 'drive' }
+  get menuOpen() { return this.settingsOpen || this.controlsOpen || this.fsHelpOpen || this.editingLayout || this.screen !== 'drive' }
 
   /** Arrow keys and a gamepad step through whatever menu is open. */
   moveFocus(step: number) {
-    const panel = this.controlsOpen ? el('controls-modal') : this.settingsOpen ? el('settings') : el(this.screen)
+    const panel = this.fsHelpOpen ? el('fs-help') : this.controlsOpen ? el('controls-modal') : this.settingsOpen ? el('settings') : el(this.screen)
     const all = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), select, input')].filter(e => e.offsetParent !== null)
     const at = all.indexOf(document.activeElement as HTMLElement)
     all[at < 0 ? 0 : (at + step + all.length) % all.length]?.focus()
@@ -396,7 +398,7 @@ export class UI {
     for (const s of ['menu', 'choose', 'tracks', 'multi-screen', 'lobby', 'pause', 'results'] as const) show(s, s === screen && !this.editingLayout)
     show('hud', (screen === 'drive' || screen === 'pause') && !this.editingLayout)
     if (screen === 'drive') (document.activeElement as HTMLElement | null)?.blur()
-    else if (!this.editingLayout) el(screen).querySelector<HTMLElement>(screen === 'choose' || screen === 'tracks' ? '[aria-pressed=true]' : 'button:not(:disabled)')?.focus()
+    else if (!this.editingLayout) el(screen).querySelector<HTMLElement>(screen === 'choose' || screen === 'tracks' ? '[aria-pressed=true]' : 'button.main:not(:disabled), button:not(:disabled)')?.focus()
   }
 
   openSettings() {
@@ -408,6 +410,18 @@ export class UI {
   closeSettings() {
     this.settingsOpen = false
     show('settings', false)
+    this.lastFocus?.focus()
+  }
+
+  openFsHelp() {
+    this.lastFocus = document.activeElement as HTMLElement
+    this.fsHelpOpen = true
+    show('fs-help', true)
+    el('fs-help-done').focus()
+  }
+  closeFsHelp() {
+    this.fsHelpOpen = false
+    show('fs-help', false)
     this.lastFocus?.focus()
   }
 
@@ -452,8 +466,13 @@ export class UI {
   }
 
   setFullscreenButton(available: boolean, active: boolean) {
-    show('pause-fullscreen', available)
-    text('pause-fullscreen', active ? 'Exit full screen' : 'Full screen')
+    const label = active ? 'Exit full screen' : 'Full screen'
+    for (const b of document.querySelectorAll<HTMLElement>('[data-fullscreen]')) {
+      b.hidden = !available
+      const span = b.querySelector('span')
+      if (span) span.textContent = label
+      else b.textContent = label
+    }
   }
 
   toggleDiagnostics() {
@@ -590,6 +609,7 @@ export class UI {
     text('kmh', ((Math.abs(k.speed) * 3.6) / TOY).toFixed(1))
     el('boost-bar').style.transform = `scaleX(${boosting ? k.boostTime / tuning.drift.maxBoostTime : Math.min(1, (k.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime)})`
     text('boost-text', boosting ? 'BOOST!' : k.driftTime > tuning.drift.chargeTime ? 'let go to boost' : 'drift to charge a boost')
+    el('corner-hud').classList.toggle('racing', racing)
     show('laps', racing)
     show('place', state.racers.length > 1)
     show('net-pill', online)

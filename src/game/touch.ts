@@ -101,6 +101,7 @@ function buzz(ms: number) {
 export class TouchController {
   private readonly root: HTMLElement
   private readonly tapLayer: HTMLElement
+  private readonly steerZone: HTMLElement
   private readonly tapLeftGlow: HTMLElement
   private readonly tapRightGlow: HTMLElement
   private readonly tiltBar: HTMLElement
@@ -170,6 +171,12 @@ export class TouchController {
     this.tapLayer.append(this.tapLeftGlow, this.tapRightGlow)
     this.root.append(this.tapLayer)
 
+    // Wide invisible hit pad bridging '<' and '>' so thumbs never miss or trigger camera drag between them.
+    this.steerZone = document.createElement('div')
+    this.steerZone.className = 'steer-zone'
+    this.steerZone.hidden = true
+    this.root.append(this.steerZone)
+
     this.tiltBar = document.createElement('div')
     this.tiltBar.className = 'tilt-hud glass'
     this.tiltBar.hidden = true
@@ -203,6 +210,7 @@ export class TouchController {
     this.driftLabel = this.buttons.get('drift')!.querySelector<HTMLElement>('.ctrl-label')!
 
     this.bindTapLayer()
+    this.bindSteerZone()
     this.bindGlobalPointers()
     this.bindToolbar()
     this.checkInitialTiltSupport()
@@ -311,6 +319,8 @@ export class TouchController {
     this.root.classList.toggle('editing', this.editing)
     const showTap = this.enabled && this.driving && !this.editing && this.config.scheme === 'tap'
     this.tapLayer.hidden = !showTap
+    const showArrows = this.enabled && this.driving && !this.editing && this.config.scheme === 'arrows'
+    this.steerZone.hidden = !showArrows
     this.tiltBar.hidden = !(this.enabled && this.driving && !this.editing && this.config.scheme === 'tilt')
     this.toolbar.hidden = !this.editing
     this.syncTiltButton()
@@ -412,12 +422,36 @@ export class TouchController {
       btn.classList.toggle('selected', this.editing && id === this.selectedId)
     }
 
+    // Wrap nearby arrow buttons in one wide invisible hit zone so taps near edges or in the gap still steer cleanly.
+    if (visible.has('left') && visible.has('right')) {
+      const l = resolveControlSlot('left', cfg), r = resolveControlSlot('right', cfg)
+      const grouped = Math.abs(l.x - r.x) <= 0.35 && Math.abs(l.y - r.y) <= 0.25
+      this.steerZone.classList.toggle('split', !grouped)
+      if (grouped) {
+        const minX = Math.max(0, Math.min(l.x, r.x) - 0.1)
+        const maxX = Math.min(1, Math.max(l.x, r.x) + 0.1)
+        const minY = Math.max(0.25, Math.min(l.y, r.y) - 0.18)
+        const maxY = Math.min(1, Math.max(l.y, r.y) + 0.18)
+        this.steerZone.style.left = `${(minX * 100).toFixed(2)}%`
+        this.steerZone.style.top = `${(minY * 100).toFixed(2)}%`
+        this.steerZone.style.width = `${((maxX - minX) * 100).toFixed(2)}%`
+        this.steerZone.style.height = `${((maxY - minY) * 100).toFixed(2)}%`
+      }
+    }
+
     if (this.editing) this.syncToolbar()
   }
 
   // --- Multi-touch driving bindings -----------------------------------------------------------------------
 
   private bindControl(id: ControlId, btn: HTMLButtonElement) {
+    // Non-passive touchend preventDefault kills iOS Safari double-tap zoom and text callouts on rapid driving taps.
+    if (id !== 'pause') {
+      btn.addEventListener('touchend', e => {
+        if (!this.editing && this.enabled && this.driving) e.preventDefault()
+      }, { passive: false })
+    }
+
     btn.addEventListener('pointerdown', e => {
       e.stopPropagation()
       if (this.editing) {
@@ -476,6 +510,9 @@ export class TouchController {
   }
 
   private bindTapLayer() {
+    this.tapLayer.addEventListener('touchend', e => {
+      if (!this.editing && this.enabled && this.driving && this.config.scheme === 'tap') e.preventDefault()
+    }, { passive: false })
     this.tapLayer.addEventListener('pointerdown', e => {
       if (this.editing || !this.enabled || !this.driving || this.config.scheme !== 'tap') return
       e.preventDefault()
@@ -483,6 +520,22 @@ export class TouchController {
       const side: 'left' | 'right' = e.clientX < window.innerWidth * 0.5 ? 'left' : 'right'
       this.steerPointers.set(e.pointerId, side)
       this.recomputeSteer()
+    })
+  }
+
+  private bindSteerZone() {
+    this.steerZone.addEventListener('touchend', e => {
+      if (!this.editing && this.enabled && this.driving && this.config.scheme === 'arrows') e.preventDefault()
+    }, { passive: false })
+    this.steerZone.addEventListener('pointerdown', e => {
+      if (this.editing || !this.enabled || !this.driving || this.config.scheme !== 'arrows') return
+      e.preventDefault()
+      e.stopPropagation()
+      const side = this.hitArrowSlide(e.clientX, e.clientY, true)
+      if (!side) return
+      this.steerPointers.set(e.pointerId, side)
+      this.recomputeSteer()
+      buzz(6)
     })
   }
 
@@ -536,21 +589,19 @@ export class TouchController {
     window.addEventListener('blur', () => this.release())
   }
 
-  /** Lets players slide their thumb smoothly between '<' and '>' without lifting it off the glass. */
-  private hitArrowSlide(x: number, y: number): 'left' | 'right' | null {
+  /** Lets players slide their thumb smoothly between '<' and '>' without lifting it or hitting a dead gap. */
+  private hitArrowSlide(x: number, y: number, snapInside = false): 'left' | 'right' | null {
     const leftRect = this.buttons.get('left')!.getBoundingClientRect()
     const rightRect = this.buttons.get('right')!.getBoundingClientRect()
-    const pad = 16
-    const inRect = (r: DOMRect) => x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad
-    const inL = inRect(leftRect), inR = inRect(rightRect)
-    if (inL && inR) {
-      const dl = Math.abs(x - (leftRect.left + leftRect.width * 0.5))
-      const dr = Math.abs(x - (rightRect.left + rightRect.width * 0.5))
-      return dl <= dr ? 'left' : 'right'
-    }
-    if (inL) return 'left'
-    if (inR) return 'right'
-    return null
+    const pad = 42
+    const minX = Math.min(leftRect.left, rightRect.left) - pad
+    const maxX = Math.max(leftRect.right, rightRect.right) + pad
+    const minY = Math.min(leftRect.top, rightRect.top) - pad
+    const maxY = Math.max(leftRect.bottom, rightRect.bottom) + pad
+    if (!snapInside && (x < minX || x > maxX || y < minY || y > maxY)) return null
+    const dl = Math.hypot(x - (leftRect.left + leftRect.width * 0.5), y - (leftRect.top + leftRect.height * 0.5))
+    const dr = Math.hypot(x - (rightRect.left + rightRect.width * 0.5), y - (rightRect.top + rightRect.height * 0.5))
+    return dl <= dr ? 'left' : 'right'
   }
 
   private recomputeSteer() {

@@ -132,25 +132,26 @@ export function mirrorLayout(layout: CustomLayout): CustomLayout {
 /** Ergonomic landscape defaults tuned for two-thumb mobile play. */
 export function defaultLayout(scheme: ControlScheme, autoAccelerate: boolean, flip: boolean): Record<ControlId, ControlSlot> {
   const base: Record<ControlId, ControlSlot> = {
-    left: { x: 0.11, y: 0.78, scale: 1 },
-    right: { x: 0.24, y: 0.78, scale: 1 },
-    wheel: { x: 0.165, y: 0.74, scale: 1 },
-    drift: { x: 0.885, y: 0.78, scale: 1 },
-    brake: autoAccelerate ? { x: 0.745, y: 0.82, scale: 1 } : { x: 0.665, y: 0.83, scale: 1 },
-    gas: { x: 0.76, y: 0.68, scale: 1 },
-    pause: { x: 0.43, y: 0.085, scale: 1 },
-    reset: { x: 0.5, y: 0.085, scale: 1 },
-    camera: { x: 0.57, y: 0.085, scale: 1 },
+    left: { x: 0.105, y: 0.77, scale: 1 },
+    right: { x: 0.245, y: 0.77, scale: 1 },
+    wheel: { x: 0.165, y: 0.72, scale: 1 },
+    drift: { x: 0.89, y: 0.76, scale: 1 },
+    brake: autoAccelerate ? { x: 0.735, y: 0.81, scale: 1 } : { x: 0.655, y: 0.82, scale: 1 },
+    gas: { x: 0.76, y: 0.65, scale: 1 },
+    // Top-left keeps utility controls clear of the F3 diagnostic bar (top-center) and combined lap+map (top-right).
+    pause: { x: 0.055, y: 0.11, scale: 1 },
+    reset: { x: 0.125, y: 0.11, scale: 1 },
+    camera: { x: 0.195, y: 0.11, scale: 1 },
   }
 
   // Tap and Tilt free up the left thumb, so split Brake left and Drift/Gas right for a balanced grip.
   if (scheme === 'tap' || scheme === 'tilt') {
-    base.brake = { x: 0.125, y: 0.78, scale: 1 }
+    base.brake = { x: 0.12, y: 0.77, scale: 1 }
     if (autoAccelerate) {
-      base.drift = { x: 0.88, y: 0.78, scale: 1 }
+      base.drift = { x: 0.885, y: 0.76, scale: 1 }
     } else {
-      base.gas = { x: 0.885, y: 0.79, scale: 1 }
-      base.drift = { x: 0.75, y: 0.69, scale: 1 }
+      base.gas = { x: 0.89, y: 0.78, scale: 1 }
+      base.drift = { x: 0.745, y: 0.67, scale: 1 }
     }
   }
 

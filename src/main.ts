@@ -111,12 +111,45 @@ async function main() {
 
   let uiRef: UI | null = null
   let wakeLock: WakeLockSentinel | null = null
+  type WebkitDoc = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void }
+  type WebkitEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
+  const doc = document as WebkitDoc
+  const rootEl = document.documentElement as WebkitEl
+  const fullscreenElement = () => doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null
+  const hasNativeFullscreen = () => Boolean(
+    (doc.fullscreenEnabled && typeof rootEl.requestFullscreen === 'function')
+    || (doc.webkitFullscreenEnabled && typeof rootEl.webkitRequestFullscreen === 'function'),
+  )
+  const isStandalone = () => matchMedia('(display-mode: standalone)').matches
+    || matchMedia('(display-mode: fullscreen)').matches
+    || Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+
   const wantsTouch = () => options.has('touch') || settings.touchMode === 'on' || (settings.touchMode === 'auto' && isTouchDevice())
   const isPortraitBlocked = () => (isTouchDevice() || wantsTouch()) && innerHeight > innerWidth && (uiRef?.screen === 'drive' || touch.isEditing)
   const canLockLandscape = () => {
     const orient = screen.orientation as (ScreenOrientation & { lock?: (mode: string) => Promise<void> }) | undefined
-    return Boolean(document.fullscreenEnabled && typeof orient?.lock === 'function')
+    return Boolean(hasNativeFullscreen() && typeof orient?.lock === 'function')
   }
+
+  // Stop accidental text selection, callouts, pinch-page zoom, and double-tap zoom on phones (especially iOS Safari).
+  const isEditable = (target: EventTarget | null) =>
+    (target instanceof HTMLInputElement && target.type !== 'checkbox' && target.type !== 'range')
+    || target instanceof HTMLTextAreaElement
+  document.addEventListener('selectstart', e => { if (!isEditable(e.target)) e.preventDefault() })
+  document.addEventListener('contextmenu', e => { if (!isEditable(e.target)) e.preventDefault() })
+  document.addEventListener('dragstart', e => e.preventDefault())
+  document.addEventListener('dblclick', e => { if (!isEditable(e.target)) e.preventDefault() })
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend'] as const) {
+    document.addEventListener(type, e => e.preventDefault(), { passive: false })
+  }
+  let lastTouchEnd = 0
+  document.addEventListener('touchend', e => {
+    const target = e.target as Element | null
+    if (isEditable(target) || target?.closest('select, input, button:not(.touch-btn)')) return
+    const now = performance.now()
+    if (now - lastTouchEnd <= 320) e.preventDefault()
+    lastTouchEnd = now
+  }, { passive: false })
 
   async function updateWakeLock(keepAwake: boolean) {
     const api = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<WakeLockSentinel> } }).wakeLock
@@ -137,7 +170,7 @@ async function main() {
     const blocked = isPortraitBlocked()
     document.body.classList.toggle('touch-on', touchActive)
     touch.configure(touchConfigOf(settings), touchActive)
-    const drivingNow = uiRef?.screen === 'drive' && !blocked && !touch.isEditing && !uiRef.controlsOpen && !uiRef.settingsOpen
+    const drivingNow = uiRef?.screen === 'drive' && !blocked && !touch.isEditing && !uiRef.controlsOpen && !uiRef.settingsOpen && !uiRef.fsHelpOpen
     controls.driving = drivingNow
     if (blocked) controls.release()
     if (uiRef) {
@@ -147,7 +180,8 @@ async function main() {
           ? 'Turn your phone sideways to race (online race keeps running).'
           : 'Turn your phone sideways to race with two-thumb controls.'
       uiRef.setRotateOverlay(blocked, note, canLockLandscape())
-      uiRef.setFullscreenButton(Boolean(document.fullscreenEnabled), Boolean(document.fullscreenElement))
+      const showFs = !isStandalone() && (hasNativeFullscreen() || isTouchDevice() || touchActive)
+      uiRef.setFullscreenButton(showFs, Boolean(fullscreenElement()))
     }
     void updateWakeLock(drivingNow)
   }
@@ -175,6 +209,7 @@ async function main() {
   addEventListener('resize', resize)
   addEventListener('orientationchange', () => setTimeout(resize, 60))
   document.addEventListener('fullscreenchange', syncMobileState)
+  document.addEventListener('webkitfullscreenchange', syncMobileState)
 
   // --- solo & online race state ----------------------------------------------------------------------------
   let race: Race, before: KartState[] = [], inputs: KartInput[] = [], clock = 0, driveTime = 0, note = '', noteTime = 0
@@ -464,6 +499,7 @@ async function main() {
   }
   function back() {
     if (touch.isEditing) touch.closeEditor(false)
+    else if (ui.fsHelpOpen) ui.closeFsHelp()
     else if (ui.controlsOpen) ui.closeControls()
     else if (ui.settingsOpen) ui.closeSettings()
     else if (ui.screen === 'drive') go('pause')
@@ -473,7 +509,10 @@ async function main() {
 
   async function requestLandscapeFullscreen() {
     try {
-      if (!document.fullscreenElement && document.fullscreenEnabled) await document.documentElement.requestFullscreen()
+      if (!fullscreenElement()) {
+        if (doc.fullscreenEnabled && typeof rootEl.requestFullscreen === 'function') await rootEl.requestFullscreen()
+        else if (doc.webkitFullscreenEnabled && typeof rootEl.webkitRequestFullscreen === 'function') await rootEl.webkitRequestFullscreen()
+      }
     } catch { /* browser denied fullscreen */ }
     try {
       const orient = screen.orientation as (ScreenOrientation & { lock?: (mode: string) => Promise<void> }) | undefined
@@ -483,10 +522,20 @@ async function main() {
   }
 
   async function toggleFullscreen() {
+    if (!hasNativeFullscreen()) {
+      ui.openFsHelp()
+      return
+    }
     try {
-      if (document.fullscreenElement) await document.exitFullscreen()
-      else await requestLandscapeFullscreen()
-    } catch { /* ignore */ }
+      if (fullscreenElement()) {
+        if (typeof doc.exitFullscreen === 'function') await doc.exitFullscreen()
+        else if (typeof doc.webkitExitFullscreen === 'function') await doc.webkitExitFullscreen()
+      } else {
+        await requestLandscapeFullscreen()
+      }
+    } catch {
+      ui.openFsHelp()
+    }
     syncMobileState()
   }
 
