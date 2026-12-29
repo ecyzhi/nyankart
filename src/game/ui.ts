@@ -136,7 +136,7 @@ export interface Actions {
   pickCat(id: string): void; settings(s: Settings): void; sound(name: 'ui_move' | 'ui_click'): void
   hostRoom(name: string): void; joinRoom(code: string, name: string): void
   lobbyName(name: string): void; lobbyPickCat(id: string): void; lobbyTrack(id: string): void; lobbyRivals(rivals: 'none' | RivalLevel, count: number): void
-  lobbyAction(): void; lobbyLeave(): void; backToLobby(): void; copyInvite(): void
+  lobbyAction(): void; lobbyKick(playerId: string): void; lobbyLeave(): void; backToLobby(): void; copyInvite(): void
   pickScheme(scheme: ControlScheme): void
   customizeLayout(): void
   toggleFullscreen(): void
@@ -716,7 +716,19 @@ export class UI {
       const state = document.createElement('span')
       state.textContent = !p.connected ? 'reconnecting…' : p.host ? 'host' : p.ready ? 'ready' : 'waiting'
       if (p.ready && p.connected) state.className = 'ready'
-      li.append(dot, label, state)
+      const right = document.createElement('div')
+      right.className = 'player-right'
+      right.append(state)
+      if (isHost && lobby.phase === 'lobby' && !p.host && !p.ready) {
+        const kick = document.createElement('button')
+        kick.type = 'button'
+        kick.className = 'kick-btn'
+        kick.textContent = 'Kick'
+        kick.setAttribute('aria-label', `Kick ${p.name}`)
+        kick.addEventListener('click', () => this.act.lobbyKick(p.id))
+        right.append(kick)
+      }
+      li.append(dot, label, right)
       list.append(li)
     }
 
@@ -747,12 +759,15 @@ export class UI {
 
     const goBtn = el<HTMLButtonElement>('lobby-go')
     if (isHost) {
+      const waiting = lobby.players.filter(p => !p.host && p.connected && !p.ready).length
       goBtn.textContent = lobby.phase === 'loading' ? 'Starting…' : 'Start race'
-      goBtn.disabled = lobby.phase !== 'lobby'
+      goBtn.disabled = lobby.phase !== 'lobby' || waiting > 0
+      goBtn.title = waiting > 0 ? 'Waiting for all players to be ready' : ''
       text('lobby-leave', 'Close room')
     } else {
       goBtn.textContent = me?.ready ? 'Not ready' : 'Ready'
       goBtn.disabled = lobby.phase !== 'lobby'
+      goBtn.title = ''
       text('lobby-leave', 'Leave room')
     }
   }

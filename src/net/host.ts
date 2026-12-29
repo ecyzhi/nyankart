@@ -95,6 +95,8 @@ export class RaceHost {
   get myIndex() { return this.hostRacerIndex }
   get raceEntries() { return this.entries }
   get dnfSecondsLeft() { return this.dnfTicks > 0 ? Math.ceil(this.dnfTicks * STEP) : 0 }
+  /** True when every connected non-host player in the lobby has pressed Ready. */
+  get allReady() { return this.lobby.players.every(p => p.host || !p.connected || p.ready) }
 
   private freeCat(preferred?: string): string {
     const taken = new Set(this.lobby.players.map(p => p.cat))
@@ -306,12 +308,40 @@ export class RaceHost {
     this.notifyLobby()
   }
 
+  /** Kicks an unready guest from the lobby, freeing their cat and unblocking Start race. */
+  kickPlayer(playerId: string): boolean {
+    if (this.lobby.phase !== 'lobby') return false
+    const idx = this.lobby.players.findIndex(p => p.id === playerId)
+    if (idx < 0) return false
+    const player = this.lobby.players[idx]
+    if (player.host || player.ready) return false
+
+    const seat = this.guests.get(playerId)
+    const peer = seat?.peer ?? null
+    this.guests.delete(playerId)
+    if (seat) {
+      seat.peer = null
+      seat.buffer.clear()
+      for (const [peerId, s] of this.peerToGuest) {
+        if (s === seat) this.peerToGuest.delete(peerId)
+      }
+    }
+    this.lobby.players.splice(idx, 1)
+    if (peer) {
+      this.sendCtrl(peer, { type: 'error', message: 'You were kicked from the room by the host.' })
+      peer.close()
+    }
+    this.notifyLobby()
+    return true
+  }
+
   /**
    * Moves the room into the asset-load barrier: computes fair seeded grid slots, tells every browser
    * to load the track, and waits for all connected browsers before starting the 3-2-1 countdown.
    */
   beginLoad(seed = Date.now()) {
     if (this.lobby.phase !== 'lobby' && this.lobby.phase !== 'results') return
+    if (this.lobby.phase === 'lobby' && !this.allReady) return
     // Prune guests that dropped in a previous race and never came back.
     for (const [id, g] of this.guests) {
       if (g.peer) continue

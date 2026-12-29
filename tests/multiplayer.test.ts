@@ -122,6 +122,41 @@ test('players can change their name in the lobby before pressing ready', () => {
   host.close()
 })
 
+test('host cannot start until everyone is ready and can kick unready players', () => {
+  const net = new LoopbackNetwork('KICK01', 41)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0)
+  let kickedMsg = ''
+  const g1 = new RaceGuest(net.connect('g1', { latencyMs: 10, jitterMs: 0, lossRate: 0 }), 'ReadyCat', 'ginger', 'tok-1')
+  const g2 = new RaceGuest(net.connect('g2', { latencyMs: 10, jitterMs: 0, lossRate: 0 }), 'AfkCat', 'ragdoll', 'tok-2', {
+    onError: msg => { kickedMsg = msg },
+  })
+  net.flush(100)
+
+  // Nobody is ready yet: allReady is false and beginLoad is refused.
+  assert.equal(host.allReady, false)
+  host.beginLoad(1)
+  assert.equal(host.lobby.phase, 'lobby')
+
+  // g1 readies up; g2 is still waiting so start remains blocked and g1 cannot be kicked.
+  g1.setReady(true)
+  net.flush(200)
+  assert.equal(host.allReady, false)
+  assert.equal(host.kickPlayer('g1'), false, 'cannot kick a ready player')
+  assert.equal(host.kickPlayer('host'), false, 'cannot kick the host')
+
+  // Host kicks unready g2 -> g2 gets notified, seat & cat are freed, and start is now unlocked.
+  assert.equal(host.kickPlayer('g2'), true)
+  net.flush(300)
+  assert.match(kickedMsg, /kicked/i)
+  assert.equal(host.lobby.players.length, 2)
+  assert.equal(host.allReady, true)
+  assert.equal(host.pickHostCat('ragdoll'), true, 'kicked player cat is freed immediately')
+  host.beginLoad(2)
+  assert.equal(host.lobby.phase, 'loading')
+  void g2
+  host.close()
+})
+
 test('prediction, reconciliation, and interpolation stay synced under 120 ms RTT and 5% packet loss', () => {
   const net = new LoopbackNetwork('SYNC01', 77)
   let started = false
@@ -142,6 +177,8 @@ test('prediction, reconciliation, and interpolation stay synced under 120 ms RTT
   const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
   advance(200)
   assert.equal(host.lobby.players.length, 2)
+  guest.setReady(true)
+  advance(200)
 
   // Ready barrier: race must not launch until both host and guest have loaded the track.
   host.beginLoad(42)
@@ -205,6 +242,8 @@ test('networked reset teleports kart back to last checkpoint and snaps guest cam
   let nowMs = 0
   const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
   advance(100)
+  guest.setReady(true)
+  advance(100)
   host.beginLoad(7)
   host.setHostCourse(course)
   advance(200)
@@ -242,6 +281,8 @@ test('mid-race disconnect hands kart to a bot and matching token reclaims contro
 
   let nowMs = 0
   const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(100)
+  guest.setReady(true)
   advance(100)
   host.beginLoad(5)
   host.setHostCourse(course)
@@ -288,6 +329,8 @@ test('DNF timer finishes a multi-human race cleanly after the leader crosses', (
 
   let nowMs = 0
   const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(100)
+  guest.setReady(true)
   advance(100)
   host.beginLoad(9)
   host.setHostCourse(course)

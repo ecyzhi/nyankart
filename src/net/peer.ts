@@ -223,8 +223,8 @@ export async function createPeerHost(preferredCode?: string, options?: PeerJSOpt
         const link: PeerLink = {
           id,
           send: (channel, data) => sendOn(conn, sim, channel, data),
-          // PeerJS raw DataConnections return early without closing when { flush: true } is passed.
-          close: () => { conn.close(); onDrop() },
+          // PeerJS raw DataConnections ignore { flush: true }; delay tearing down the channel slightly so a final error flushes.
+          close: () => { onDrop(); setTimeout(() => conn.close(), 120) },
         }
         for (const cb of joinCbs) cb(link)
       }

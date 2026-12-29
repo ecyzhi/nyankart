@@ -549,6 +549,12 @@ async function main() {
     if (mode === 'race') sound.play('race_beep')
   }
   function go(screen: UI['screen']) {
+    if (screen === 'drive') {
+      if (touch.isEditing) touch.closeEditor(false)
+      if (ui.fsHelpOpen) ui.closeFsHelp()
+      if (ui.controlsOpen) ui.closeControls()
+      if (ui.settingsOpen) ui.closeSettings()
+    }
     ui.go(screen)
     controls.release()
     syncMobileState()
@@ -670,6 +676,7 @@ async function main() {
         session.guest.setReady(!(me?.ready ?? false))
       }
     },
+    lobbyKick: playerId => { if (session?.role === 'host') session.host.kickPlayer(playerId) },
     lobbyLeave: () => leaveOnline(),
     backToLobby: () => {
       if (session?.role === 'host') {
