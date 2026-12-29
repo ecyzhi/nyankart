@@ -688,15 +688,22 @@ dd, #standings span { font-weight: 700; font-variant-numeric: tabular-nums; }
     background: linear-gradient(0deg, rgb(43 22 14 / 0.94) 0%, rgb(43 22 14 / 0.72) 44%, rgb(43 22 14 / 0.14) 72%, rgb(43 22 14 / 0.62) 100%);
   }
   #menu { align-items: stretch; }
-  .menu-top { align-items: center; }
-  #menu h1 { text-align: left; font-size: clamp(38px, 11vw, 56px); }
-  .fs-pill { font-size: 13px; padding: 8px 12px; min-height: 38px; }
+  .menu-top { align-items: flex-start; }
+  #menu h1 { text-align: left; font-size: clamp(32px, 9.2vw, 52px); }
+  #menu .fs-pill { margin-top: 52px; font-size: 13px; padding: 7px 12px; min-height: 36px; }
   #menu .menu-list { width: 100%; max-width: 380px; margin: auto auto 0; }
   #menu p { margin: 10px auto 0; padding-top: 0; text-align: center; font-size: 13px; }
-  .music-pill.in-menu {
-    top: max(64px, calc(var(--safe-top) + 56px)); right: max(14px, var(--safe-right)); bottom: auto;
+  .music-pill.in-menu.in-menu-top,
+  .music-pill.in-menu.in-lobby {
+    top: max(18px, var(--safe-top), 5dvh); right: max(18px, var(--safe-right), 4vw); bottom: auto;
   }
-  .music-pill.in-menu .music-text strong { max-width: 132px; }
+  .music-pill.in-menu .music-main { padding: 4px 6px 4px 9px; gap: 5px; }
+  .music-pill.in-menu .music-info { padding: 2px 4px 2px 2px; gap: 7px; }
+  .music-pill.in-menu .music-text strong { font-size: 12px; max-width: min(124px, 34vw); }
+  #multi-screen { padding-bottom: max(72px, calc(var(--safe-bottom) + 64px)); }
+  #lobby .lobby-head { flex-direction: column; align-items: stretch; gap: 10px; }
+  #lobby-title { max-width: calc(100% - 172px); min-height: 42px; line-height: 1.1; }
+  #lobby .lobby-actions { display: grid; grid-template-columns: 1fr 1fr; }
   #cards { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none; }
   #track-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
   .side-head { width: 100%; align-items: center; }
@@ -726,6 +733,7 @@ dd, #standings span { font-weight: 700; font-variant-numeric: tabular-nums; }
   .panel { max-height: calc(100dvh - 12px - var(--safe-top) - var(--safe-bottom)); }
   h1 { font-size: clamp(32px, 9.5dvh, 48px); }
   .fs-pill { font-size: 12px; padding: 6px 11px; min-height: 34px; }
+  #menu .fs-pill { margin-top: 48px; }
   .fs-pill svg { width: 15px; height: 15px; }
   #menu .menu-list {
     width: min(360px, 52vw); margin-top: 8px; gap: 6px;
@@ -761,7 +769,9 @@ dd, #standings span { font-weight: 700; font-variant-numeric: tabular-nums; }
   .pause-panel { padding: 12px 16px; gap: 8px; }
   .pause-music { padding: 6px 8px 6px 10px; gap: 8px; }
   .pause-music .music-btn { width: 30px; height: 30px; }
-  .music-pill.in-menu { right: max(12px, var(--safe-right)); bottom: max(8px, var(--safe-bottom)); }
+  .music-pill.in-menu { right: max(14px, var(--safe-right)); bottom: max(8px, var(--safe-bottom)); }
+  .music-pill.in-menu.in-menu-top { top: max(10px, var(--safe-top)); bottom: auto; }
+  #lobby, #multi-screen { padding-bottom: max(58px, calc(var(--safe-bottom) + 52px)); }
   .music-pill.in-menu .music-main { padding: 4px 7px 4px 9px; }
   .music-pill.in-menu .music-text strong { font-size: 12px; max-width: 145px; }
   .pause-grid { gap: 8px; }

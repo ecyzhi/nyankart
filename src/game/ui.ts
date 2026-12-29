@@ -520,9 +520,12 @@ export class UI {
   private syncMusicVisibility() {
     const pill = el('music-pill')
     const inMenu = this.screen === 'menu' || this.screen === 'choose' || this.screen === 'tracks' || this.screen === 'multi-screen' || this.screen === 'lobby'
+    const menuTop = this.screen === 'menu' || this.screen === 'choose' || this.screen === 'tracks'
     const visible = this.hasMusic && !this.editingLayout && (inMenu || this.screen === 'drive')
     pill.hidden = !visible
     pill.classList.toggle('in-menu', inMenu)
+    pill.classList.toggle('in-menu-top', menuTop)
+    pill.classList.toggle('in-lobby', this.screen === 'lobby')
     pill.classList.toggle('in-drive', !inMenu)
   }
 
