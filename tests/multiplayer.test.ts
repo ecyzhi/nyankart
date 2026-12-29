@@ -360,6 +360,97 @@ test('DNF timer finishes a multi-human race cleanly after the leader crosses', (
   host.close()
 })
 
+test('guest predicts kart-to-kart bumps instead of phasing through a parked kart', () => {
+  const net = new LoopbackNetwork('BUMP01', 55)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0)
+  let bumpedOnHost = false
+  const guest = new RaceGuest(net.connect('g1', { latencyMs: 45, jitterMs: 5, lossRate: 0 }), 'Friend', 'ginger', 'tok-b', {
+    onLoad: id => guest.notifyLoaded(id, course),
+    onEvents: evs => { if (evs.some(e => e.type === 'bump')) bumpedOnHost = true },
+  })
+
+  let nowMs = 0
+  const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(100)
+  guest.setReady(true)
+  advance(100)
+  host.beginLoad(17)
+  host.setHostCourse(course)
+  advance(200)
+
+  const live = host.currentRace!
+  live.countdown = 0
+  const hostKart = live.racers[host.myIndex].kart
+  const guestKart = live.racers[guest.myIndex].kart
+  // Park host directly 4 m in front of the guest on the start straight, facing the same direction.
+  hostKart.x = guestKart.x + Math.cos(guestKart.heading) * 4
+  hostKart.z = guestKart.z + Math.sin(guestKart.heading) * 4
+  hostKart.heading = guestKart.heading
+  hostKart.speed = 0
+  // Let guest receive the new host pose before accelerating.
+  for (let t = 0; t < 15; t++) {
+    host.stepTick(IDLE)
+    guest.frame(STEP, IDLE, nowMs)
+    advance(STEP * 1000)
+  }
+
+  let closestPredicted = Infinity
+  for (let t = 0; t < 90; t++) {
+    host.stepTick(IDLE)
+    guest.frame(STEP, { gas: 1, steer: 0, drift: false }, nowMs)
+    advance(STEP * 1000)
+    const d = Math.hypot(guest.ownerKart!.x - hostKart.x, guest.ownerKart!.z - hostKart.z)
+    closestPredicted = Math.min(closestPredicted, d)
+  }
+
+  assert.equal(bumpedOnHost, true, 'bump event triggered on host')
+  assert.ok(hostKart.speed > 2, `parked host got knocked forward (speed ${hostKart.speed.toFixed(1)})`)
+  assert.ok(closestPredicted > 0.6, `guest never phased straight through the host (closest ${closestPredicted.toFixed(2)} m)`)
+  host.close()
+})
+
+test('multiplayer Random track rolls a concrete shared track and avoids immediate repeats', () => {
+  const net = new LoopbackNetwork('RND01', 88)
+  const pool = ['living', 'night', 'kitchen', 'playroom']
+  const hostLoaded: string[] = []
+  const guestLoaded: string[] = []
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'random', 'none', 0, {
+    trackIds: pool,
+    onLoad: trackId => { hostLoaded.push(trackId); host.setHostCourse(course) },
+  })
+  const guest = new RaceGuest(net.connect('g1', { latencyMs: 10, jitterMs: 0, lossRate: 0 }), 'Friend', 'calico', 'tok-rnd', {
+    onLoad: (raceId, trackId) => { guestLoaded.push(trackId); guest.notifyLoaded(raceId, course) },
+  })
+
+  let nowMs = 0
+  const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(100)
+  assert.equal(host.lobby.trackId, 'random')
+  assert.equal(guest.lobby?.trackId, 'random')
+
+  guest.setReady(true)
+  advance(100)
+  host.beginLoad(101)
+  advance(200)
+  assert.equal(hostLoaded.length, 1)
+  assert.equal(guestLoaded.length, 1)
+  assert.ok(pool.includes(hostLoaded[0]), `rolled concrete track: ${hostLoaded[0]}`)
+  assert.equal(guestLoaded[0], hostLoaded[0], 'host and guest load the same rolled track')
+  assert.equal(host.lobby.trackId, 'random', 'lobby selection stays random for next race')
+
+  // Return to lobby, ready up again, and start a second race -> rolls a different track.
+  host.returnToLobby()
+  advance(100)
+  guest.setReady(true)
+  advance(100)
+  host.beginLoad(202)
+  advance(200)
+  assert.equal(hostLoaded.length, 2)
+  assert.equal(guestLoaded[1], hostLoaded[1])
+  assert.notEqual(hostLoaded[1], hostLoaded[0], 'avoids rolling the exact same track twice in a row')
+  host.close()
+})
+
 test('parseIceServers handles both Metered array and Cloudflare object TURN responses', () => {
   const fromArray = parseIceServers([
     { urls: 'stun:stun.cloudflare.com:3478' },

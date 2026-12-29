@@ -11,6 +11,8 @@ import type { Channel, HostTransport, PeerLink } from './transport.ts'
 export interface CatEntry { id: string; name: string; skill: number; lane: number }
 
 export interface HostCallbacks {
+  /** Concrete track IDs eligible when the lobby track is set to 'random'. */
+  trackIds?: string[]
   onLobby?: (lobby: LobbyState) => void
   onLoad?: (trackId: string, level: RivalLevel, entries: RaceSlotInfo[], seed: number, hostIndex: number) => void
   onStart?: (race: Race, hostIndex: number) => void
@@ -46,11 +48,14 @@ export class RaceHost {
   readonly transport: HostTransport
   readonly lobby: LobbyState
   private readonly cats: CatEntry[]
+  private readonly trackIds: string[]
   private readonly cb: HostCallbacks
   private readonly guests = new Map<string, GuestSeat>()
   private readonly peerToGuest = new Map<string, GuestSeat>()
   private readonly hostId = 'host'
   private raceId = 0
+  private activeTrackId: string
+  private lastResolvedTrack = ''
   private entries: RaceSlotInfo[] = []
   private course: Course | null = null
   private hostLoadedRaceId = 0
@@ -75,6 +80,8 @@ export class RaceHost {
     this.transport = transport
     this.cats = cats
     this.cb = cb
+    this.trackIds = cb.trackIds?.length ? cb.trackIds.slice() : [trackId === 'random' ? 'living' : trackId]
+    this.activeTrackId = trackId === 'random' ? this.trackIds[0] : trackId
     const chosenCat = cats.some(c => c.id === hostCat) ? hostCat : cats[0].id
     this.lobby = {
       roomCode: transport.roomCode,
@@ -223,7 +230,7 @@ export class RaceHost {
         if ((this.lobby.phase === 'loading' || this.lobby.phase === 'racing') && existing.racerIndex >= 0) {
           const level = this.lobby.rivals === 'none' ? 'normal' : this.lobby.rivals
           this.sendCtrl(existing.peer, {
-            type: 'load', raceId: this.raceId, trackId: this.lobby.trackId, level, seed: this.seed,
+            type: 'load', raceId: this.raceId, trackId: this.activeTrackId, level, seed: this.seed,
             myIndex: existing.racerIndex, entries: this.entries,
           })
         }
@@ -405,14 +412,21 @@ export class RaceHost {
     }
 
     const level = this.lobby.rivals === 'none' ? 'normal' : this.lobby.rivals
+    if (this.lobby.trackId === 'random') {
+      const pool = this.trackIds.length > 1 ? this.trackIds.filter(id => id !== this.lastResolvedTrack) : this.trackIds
+      this.activeTrackId = pool[Math.floor(rand() * pool.length)] ?? this.trackIds[0]
+    } else {
+      this.activeTrackId = this.lobby.trackId
+    }
+    this.lastResolvedTrack = this.activeTrackId
     this.notifyLobby()
     for (const g of this.guests.values()) {
       this.sendCtrl(g.peer, {
-        type: 'load', raceId: this.raceId, trackId: this.lobby.trackId, level, seed: this.seed,
+        type: 'load', raceId: this.raceId, trackId: this.activeTrackId, level, seed: this.seed,
         myIndex: g.racerIndex, entries,
       })
     }
-    this.cb.onLoad?.(this.lobby.trackId, level, entries, this.seed, this.hostRacerIndex)
+    this.cb.onLoad?.(this.activeTrackId, level, entries, this.seed, this.hostRacerIndex)
   }
 
   /** Marks the host's track geometry ready and launches once every connected guest is ready too. */

@@ -238,25 +238,32 @@ function think(race: Race, r: Racer, course: Course): KartInput {
   return { gas, steer, drift: false }
 }
 
+/** Two-disc collision between two karts. Returns hit strength (0 if not overlapping). */
+export function bumpPair(a: KartState, b: KartState, tuning: KartTuning, world: World, moveB = true): number {
+  if (Math.hypot(b.x - a.x, b.z - a.z) > 2.9) return 0
+  const { offset, touchDistance, bounce } = tuning.bumpDiscs
+  let strength = 0
+  for (const [ea, eb] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const fa = forward(a.heading), fb = forward(b.heading), ra = right(a.heading), rb = right(b.heading)
+    const dx = b.x + fb.x * offset * eb - a.x - fa.x * offset * ea, dz = b.z + fb.z * offset * eb - a.z - fa.z * offset * ea, far = Math.hypot(dx, dz)
+    if (far >= touchDistance || far < 0.01 || Math.abs(b.y - a.y) > 0.9) continue
+    const x = dx / far, z = dz / far, deep = (touchDistance - far) / 2
+    // Closing speed along the line between them, shared out with a little bounce
+    const vx = fa.x * a.speed + ra.x * a.slide - fb.x * b.speed - rb.x * b.slide, vz = fa.z * a.speed + ra.z * a.slide - fb.z * b.speed - rb.z * b.slide
+    const hit = Math.max(0, bounce * (vx * x + vz * z))
+    pushKart(a, { x: -x * deep, y: 0, z: -z * deep }, { x: -x * hit, y: 0, z: -z * hit }, tuning, world)
+    if (moveB) pushKart(b, { x: x * deep, y: 0, z: z * deep }, { x: x * hit, y: 0, z: z * hit }, tuning, world)
+    strength = Math.max(strength, hit)
+  }
+  return strength
+}
+
 /** Karts are two discs each, front and rear. Where discs overlap both karts are moved apart and knocked. */
 function bumps(race: Race, { tuning, world }: Course, events: RaceEvent[]) {
-  const { offset, touchDistance, bounce } = tuning.bumpDiscs, list = race.racers
+  const list = race.racers
   for (let i = 0; i < list.length; i++)
     for (let n = i + 1; n < list.length; n++) {
-      if (Math.hypot(list[n].kart.x - list[i].kart.x, list[n].kart.z - list[i].kart.z) > 2.9) continue
-      let strength = 0
-      for (const [ea, eb] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const a = list[i].kart, b = list[n].kart, fa = forward(a.heading), fb = forward(b.heading), ra = right(a.heading), rb = right(b.heading)
-        const dx = b.x + fb.x * offset * eb - a.x - fa.x * offset * ea, dz = b.z + fb.z * offset * eb - a.z - fa.z * offset * ea, far = Math.hypot(dx, dz)
-        if (far >= touchDistance || far < 0.01 || Math.abs(b.y - a.y) > 0.9) continue
-        const x = dx / far, z = dz / far, deep = (touchDistance - far) / 2
-        // Closing speed along the line between them, shared out with a little bounce
-        const vx = fa.x * a.speed + ra.x * a.slide - fb.x * b.speed - rb.x * b.slide, vz = fa.z * a.speed + ra.z * a.slide - fb.z * b.speed - rb.z * b.slide
-        const hit = Math.max(0, bounce * (vx * x + vz * z))
-        pushKart(a, { x: -x * deep, y: 0, z: -z * deep }, { x: -x * hit, y: 0, z: -z * hit }, tuning, world)
-        pushKart(b, { x: x * deep, y: 0, z: z * deep }, { x: x * hit, y: 0, z: z * hit }, tuning, world)
-        strength = Math.max(strength, hit)
-      }
+      const strength = bumpPair(list[i].kart, list[n].kart, tuning, world, true)
       if (strength > 0.9) events.push({ type: 'bump', racers: [i, n], strength })
     }
 }

@@ -116,6 +116,28 @@ export function drawMap(canvas: HTMLCanvasElement, track: TrackPlan, size: numbe
   g.stroke()
 }
 
+/** Draws a dashed track ring with a question mark for the Random track card. */
+function drawRandomMap(canvas: HTMLCanvasElement, size: number) {
+  canvas.width = canvas.height = size
+  const g = canvas.getContext('2d')!, c = size / 2, r = size * 0.34
+  g.lineCap = 'round'
+  g.setLineDash([size * 0.11, size * 0.08])
+  g.beginPath()
+  g.arc(c, c, r, 0, Math.PI * 2)
+  g.lineWidth = size * 0.062
+  g.strokeStyle = 'rgb(43 22 14 / 0.92)'
+  g.stroke()
+  g.lineWidth = size * 0.04
+  g.strokeStyle = '#fff4e0'
+  g.stroke()
+  g.setLineDash([])
+  g.fillStyle = '#ffc61a'
+  g.font = `800 ${Math.round(size * 0.44)}px Roboto, "Segoe UI", system-ui, sans-serif`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText('?', c, c + size * 0.02)
+}
+
 export interface HudRacer {
   cat: string; x: number; z: number
   place: number; lap: number; nextGate: number; raceTime: number; lastLap: number
@@ -236,6 +258,7 @@ export class UI {
     const lobbyTrack = el<HTMLSelectElement>('lobby-track')
     const lobbyRivals = el<HTMLSelectElement>('lobby-rivals')
     const lobbyCount = el<HTMLSelectElement>('lobby-rival-count')
+    lobbyTrack.append(new Option('Random', 'random'))
     for (const t of tracks) lobbyTrack.append(new Option(t.name, t.id))
     lobbyTrack.addEventListener('change', () => act.lobbyTrack(lobbyTrack.value))
     const sendRivals = () => act.lobbyRivals(lobbyRivals.value as 'none' | RivalLevel, Number(lobbyCount.value))
@@ -282,6 +305,17 @@ export class UI {
       b.addEventListener('click', () => act.pickTrack(t.id))
       el('track-cards').append(b)
     }
+    {
+      const b = document.createElement('button'), map = document.createElement('canvas'), words = document.createElement('span')
+      b.type = 'button'
+      b.className = 'card track'
+      b.dataset.track = 'random'
+      drawRandomMap(map, 220)
+      words.append('Random', Object.assign(document.createElement('small'), { textContent: 'New track every race' }))
+      b.append(map, words)
+      b.addEventListener('click', () => act.pickTrack('random'))
+      el('track-cards').append(b)
+    }
     for (const input of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('#settings [name]'))
       input.addEventListener('input', () => {
         const value = input instanceof HTMLSelectElement ? input.value : input.type === 'checkbox' ? input.checked : Number(input.value) / 100
@@ -309,7 +343,7 @@ export class UI {
     })
     this.fillSettings()
     this.markCat()
-    this.useTrack(track)
+    this.useTrack(track, settings.track === 'random' ? 'random' : track.id)
   }
 
   private initControlsModal() {
@@ -403,12 +437,12 @@ export class UI {
     else box.textContent = 'Tilt your phone like a steering wheel once the race starts.'
   }
 
-  useTrack(track: TrackPlan) {
+  useTrack(track: TrackPlan, selectedId = track.id) {
     this.track = track
-    this.settings.track = track.id
+    this.settings.track = selectedId
     drawMap(this.plate, track, 440)
-    text('track-name', track.name)
-    for (const b of document.querySelectorAll<HTMLElement>('.track')) b.setAttribute('aria-pressed', String(b.dataset.track === track.id))
+    text('track-name', selectedId === 'random' ? 'Random' : track.name)
+    for (const b of document.querySelectorAll<HTMLElement>('.track')) b.setAttribute('aria-pressed', String(b.dataset.track === selectedId))
   }
 
   get menuOpen() { return this.settingsOpen || this.controlsOpen || this.fsHelpOpen || this.editingLayout || this.screen !== 'drive' }
@@ -676,7 +710,8 @@ export class UI {
     for (const b of document.querySelectorAll<HTMLElement>('[data-cat]')) b.setAttribute('aria-pressed', String(b.dataset.cat === this.settings.cat))
   }
 
-  showRecords(r: Records) {
+  showRecords(r: Records, randomTrack = false) {
+    if (randomTrack) { text('records', 'Random track — best times saved per track'); return }
     text('records', r.bestLap > 0 ? `Best lap ${clock(r.bestLap)}   Best race ${r.bestRace > 0 ? clock(r.bestRace) : '-'}` : 'No best lap yet')
   }
 
@@ -752,7 +787,7 @@ export class UI {
       el<HTMLSelectElement>('lobby-rivals').value = lobby.rivals
       el<HTMLSelectElement>('lobby-rival-count').value = String(lobby.rivalCount)
     } else {
-      const tName = this.tracks.find(t => t.id === lobby.trackId)?.name ?? lobby.trackId
+      const tName = lobby.trackId === 'random' ? 'Random' : (this.tracks.find(t => t.id === lobby.trackId)?.name ?? lobby.trackId)
       const bots = lobby.rivals === 'none' || lobby.rivalCount === 0 ? 'no AI rivals' : `up to ${lobby.rivalCount} ${lobby.rivals} AI rivals`
       text('lobby-guest-opts', `Track: ${tName} · ${bots}`)
     }

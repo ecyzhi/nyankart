@@ -1,8 +1,8 @@
 import { createKart, forward, right, STEP, stepKart } from '../sim/kart.ts'
 import { approach, clamp, DEG, lerp, wrapAngle } from '../sim/math.ts'
-import type { Course, RaceEvent } from '../sim/race.ts'
+import { bumpPair, type Course, type RaceEvent } from '../sim/race.ts'
 import { gridPlace } from '../sim/track.ts'
-import type { KartInput, KartState, RivalLevel } from '../sim/types.ts'
+import type { KartInput, KartState, KartTuning, RivalLevel } from '../sim/types.ts'
 import {
   type CtrlMsg, decodeCtrl, decodeSnapshot, encodeCtrl, encodeInputs,
   type LobbyState, type RacerSnap, type RaceSlotInfo, REDUNDANT_INPUTS,
@@ -34,10 +34,12 @@ interface TimedSnap {
 
 /** Lead the host by 3 ticks (50 ms) beyond full-RTT so inputs land in the jitter buffer before the tick runs. */
 const LEAD_TICKS = 3
-/** Delay remote karts by 75 ms (~2.25 snapshots at 30 Hz) to interpolate smoothly across jitter. */
-const INTERP_DELAY = 0.075
+/** Delay remote karts by 35 ms (~2.1 snapshots at 60 Hz) to stay smooth while keeping opponents close in time. */
+const INTERP_DELAY = 0.035
 /** Cap dead reckoning during packet stalls so a lagging kart never flies through walls. */
 const MAX_EXTRAP = 0.2
+/** Cap forward projection of remote karts used for local bump prediction (250 ms). */
+const MAX_REMOTE_PREDICT_TICKS = 15
 const TELEPORT_SNAP = 2.0
 
 function snapToKart(r: RacerSnap): KartState {
@@ -61,6 +63,17 @@ function interpolateSnap(a: RacerSnap, b: RacerSnap, t: number): KartState {
     groundPitch: lerp(a.groundPitch, b.groundPitch, t), groundRoll: lerp(a.groundRoll, b.groundRoll, t),
     bounce: lerp(a.bounce, b.bounce, t), trappedTime: 0, freeX: b.x, freeY: b.y, freeZ: b.z,
   }
+}
+
+/** Advances a temporary remote kart pose by one fixed tick for local bump prediction. */
+function stepRemoteKart(k: KartState, tuning: KartTuning) {
+  k.heading += k.turnRate * DEG * STEP
+  const f = forward(k.heading), s = right(k.heading)
+  k.x += (f.x * k.speed + s.x * k.slide) * STEP
+  k.z += (f.z * k.speed + s.z * k.slide) * STEP
+  // Gently damp yaw and slide so projected opponents don't spiral on corners over high ping.
+  k.slide = approach(k.slide, 0, STEP, tuning.grip)
+  k.turnRate = approach(k.turnRate, 0, STEP, 2.5)
 }
 
 /** Projects a remote kart forward from its last known velocity and turn rate when snapshots stall. */
@@ -113,6 +126,9 @@ export class RaceGuest {
   private pending: PendingInput[] = []
   private recent: KartInput[] = []
   private errX = 0; private errY = 0; private errZ = 0; private errH = 0
+  private bumpPunchTime = 0
+  private predictedOthers: KartState[] = []
+  private remotePredTicks = 0
   private history: TimedSnap[] = []
   private latestRacers: RacerSnap[] = []
   private remoteRenderTime = -1
@@ -153,6 +169,7 @@ export class RaceGuest {
     this.owner = createKart(p.x, p.z, p.heading, course.tuning)
     this.prevOwner = { ...this.owner }
     this.errX = this.errY = this.errZ = this.errH = 0
+    this.bumpPunchTime = 0
     this.pending = []
     this.recent = []
     this.history = []
@@ -165,6 +182,8 @@ export class RaceGuest {
         boostTime: 0, bounce: 0, groundPitch: 0, groundRoll: 0, lap: 0, nextGate: 0, place: slot.slot + 1, raceTime: 0, autoReset: 0,
       }
     })
+    this.predictedOthers = this.latestRacers.map(snapToKart)
+    this.remotePredTicks = 0
     this.lastServerTick = -1
     this.remoteRenderTime = -1
     this.ownerFinished = false
@@ -208,6 +227,9 @@ export class RaceGuest {
       this.cameraSnapPending = true
       this.cb.onStart?.(msg.raceId, this.myIndex)
     } else if (msg.type === 'event') {
+      if (msg.events.some(e => e.type === 'bump' && e.racers.includes(this.myIndex))) {
+        this.bumpPunchTime = 0.22
+      }
       this.cb.onEvents?.(msg.events)
     } else if (msg.type === 'dnf') {
       this.dnfSeconds = msg.secondsLeft
@@ -278,9 +300,22 @@ export class RaceGuest {
 
     this.pending = this.pending.filter(p => p.tick > pkt.lastAckTick)
     const reconciled: KartState = { ...pkt.owner }
+    const others = pkt.racers.map(snapToKart)
+    let predTicks = 0
     if (pkt.countdownTicks === 0 && !this.ownerFinished && !this.ownerBot) {
-      for (const p of this.pending) stepKart(reconciled, p.input, this.course.tuning, this.course.world, 1)
+      for (const p of this.pending) {
+        if (predTicks < MAX_REMOTE_PREDICT_TICKS) {
+          for (let j = 0; j < others.length; j++) if (j !== this.myIndex) stepRemoteKart(others[j], this.course.tuning)
+          predTicks++
+        }
+        stepKart(reconciled, p.input, this.course.tuning, this.course.world, 1)
+        for (let j = 0; j < others.length; j++) {
+          if (j !== this.myIndex) bumpPair(reconciled, others[j], this.course.tuning, this.course.world, true)
+        }
+      }
     }
+    this.predictedOthers = others
+    this.remotePredTicks = predTicks
 
     const dx = oldVisX - reconciled.x, dy = oldVisY - reconciled.y, dz = oldVisZ - reconciled.z
     const dh = wrapAngle(oldVisH - reconciled.heading)
@@ -302,10 +337,12 @@ export class RaceGuest {
       }
       if (dist > 0.005 || Math.abs(dh) > 0.005) {
         this.reconciliations++
-        this.errX = clamp(dx, -1.8, 1.8)
-        this.errY = clamp(dy, -1.0, 1.0)
-        this.errZ = clamp(dz, -1.8, 1.8)
-        this.errH = clamp(dh, -1.0, 1.0)
+        // When a host-confirmed bump just landed, keep smoothing minimal so the knock feels crisp rather than mushy.
+        const keep = this.bumpPunchTime > 0 ? 0.2 : 1
+        this.errX = clamp(dx * keep, -1.8, 1.8)
+        this.errY = clamp(dy * keep, -1.0, 1.0)
+        this.errZ = clamp(dz * keep, -1.8, 1.8)
+        this.errH = clamp(dh * keep, -1.0, 1.0)
       }
     }
   }
@@ -337,7 +374,16 @@ export class RaceGuest {
         if (this.recent.length > REDUNDANT_INPUTS) this.recent.shift()
         this.transport.send('sim', encodeInputs(this.predictedTick, this.recent))
         if (this.countdown <= 0 && !this.ownerFinished && !this.ownerBot) {
+          if (this.remotePredTicks < MAX_REMOTE_PREDICT_TICKS) {
+            for (let j = 0; j < this.predictedOthers.length; j++) {
+              if (j !== this.myIndex) stepRemoteKart(this.predictedOthers[j], this.course.tuning)
+            }
+            this.remotePredTicks++
+          }
           stepKart(this.owner, tickInput, this.course.tuning, this.course.world, 1)
+          for (let j = 0; j < this.predictedOthers.length; j++) {
+            if (j !== this.myIndex) bumpPair(this.owner, this.predictedOthers[j], this.course.tuning, this.course.world, true)
+          }
         } else if (this.countdown > 0) {
           this.countdown = Math.max(0, this.countdown - STEP)
         }
@@ -346,11 +392,13 @@ export class RaceGuest {
       if (this.clock > STEP * 2) this.clock = 0
     }
 
-    // Decay prediction smoothing offset visually without touching simulation physics.
-    this.errX = approach(this.errX, 0, dt, 14)
-    this.errY = approach(this.errY, 0, dt, 14)
-    this.errZ = approach(this.errZ, 0, dt, 14)
-    this.errH = approach(this.errH, 0, dt, 14)
+    // Decay prediction smoothing offset visually without touching simulation physics (faster right after a bump).
+    this.bumpPunchTime = Math.max(0, this.bumpPunchTime - dt)
+    const decay = this.bumpPunchTime > 0 ? 28 : 14
+    this.errX = approach(this.errX, 0, dt, decay)
+    this.errY = approach(this.errY, 0, dt, decay)
+    this.errZ = approach(this.errZ, 0, dt, decay)
+    this.errH = approach(this.errH, 0, dt, decay)
 
     // Advance remote interpolation timeline against the latest server snapshot time.
     if (this.history.length > 0) {

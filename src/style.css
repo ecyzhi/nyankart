@@ -501,7 +501,7 @@ h1 em { font-style: normal; color: var(--cream); }
 .card[aria-pressed=true] { border-color: var(--yellow); box-shadow: 0 0 0 2px var(--yellow); }
 .card[aria-pressed=true]:focus { border-color: #fff; }
 .card img { width: 100%; aspect-ratio: 1; border-radius: 9px; }
-#track-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 204px)); gap: 10px; max-width: 440px; margin-bottom: 14px; }
+#track-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 204px)); gap: 10px; max-width: 640px; margin-bottom: 14px; }
 .track canvas { width: 108px; height: 108px; max-width: 100%; height: auto; }
 .track small { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--dim); }
 #busy { position: fixed; z-index: 35; inset: auto 0 12%; margin: 0 auto; width: fit-content; padding: 10px 20px; border-radius: 10px; background: var(--panel); }
@@ -757,7 +757,7 @@ dd, #standings span { font-weight: 700; font-variant-numeric: tabular-nums; }
   .side p { margin: 2px 0 0; font-size: 12px; }
   #cards { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 680px; gap: 7px; margin-bottom: 6px; }
   #cards .card { font-size: 11px; padding: 5px; gap: 4px; }
-  #track-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 720px; gap: 8px; margin-bottom: 6px; }
+  #track-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 820px; gap: 8px; margin-bottom: 6px; }
   .track canvas { width: 64px; height: 64px; }
   .track { font-size: 12px; padding: 6px; }
   #corner-hud { top: max(8px, var(--safe-top)); right: max(10px, var(--safe-right)); gap: 9px; }

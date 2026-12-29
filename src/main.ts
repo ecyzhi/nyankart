@@ -131,7 +131,13 @@ async function main() {
 
   // --- the track -------------------------------------------------------------------------------------------
   const courses = new Map<string, Course>()
-  let track = tracks.find(t => t.id === settings.track) ?? tracks[0], course: Course, records = loadRecords(track.id)
+  let lastRandomTrackId = ''
+  const pickRandomTrack = (excludeId = ''): TrackPlan => {
+    const pool = tracks.length > 1 && excludeId ? tracks.filter(t => t.id !== excludeId) : tracks
+    return pool[Math.floor(Math.random() * pool.length)] ?? tracks[0]
+  }
+  let track = settings.track === 'random' ? pickRandomTrack() : (tracks.find(t => t.id === settings.track) ?? tracks[0])
+  let course: Course, records = loadRecords(track.id)
   async function useTrack(next: TrackPlan) {
     const { file } = next.room, [ready, glowOfCats] = await Promise.all([
       courses.get(next.id) ?? bytes(file === 'living' ? 'models/room_collision.glb' : `models/room_${file}.glb`).then(readParts).then(parts => buildCourse(next, tuning, parts, solidProps)),
@@ -140,7 +146,6 @@ async function main() {
     courses.set(next.id, ready)
     course = ready
     track = next
-    settings.track = next.id
     records = loadRecords(next.id)
     chase.world = course.world
     catGlow.value = glowOfCats
@@ -361,7 +366,7 @@ async function main() {
     await new Promise(done => setTimeout(done, 25))
     try {
       await useTrack(next)
-      ui.useTrack(next)
+      ui.useTrack(next, settings.track === 'random' ? 'random' : next.id)
     } finally {
       el('busy').hidden = true
     }
@@ -410,8 +415,9 @@ async function main() {
       })
       const ticker = new HostTicker()
       const host = new RaceHost(
-        transport, cats, playerName, settings.cat, track.id, settings.rivals, Number(settings.rivalCount) || 5,
+        transport, cats, playerName, settings.cat, settings.track === 'random' ? 'random' : track.id, settings.rivals, Number(settings.rivalCount) || 5,
         {
+          trackIds: tracks.map(t => t.id),
           onLobby: lobby => {
             ui.showLobby(lobby, 'host', true)
             if (lobby.phase === 'lobby') {
@@ -442,6 +448,7 @@ async function main() {
             ui.setPauseOnline(true)
             sound.setMusicMode('track', { fresh: true, duck: false })
             go('drive')
+            if (host.lobby.trackId === 'random') say(track.name, 2.0)
             sound.play('race_beep')
             ticker.start(stepHost, 16)
           },
@@ -512,6 +519,7 @@ async function main() {
           ui.setPauseOnline(true)
           sound.setMusicMode('track', { fresh: true, duck: false })
           go('drive')
+          if (guest.lobby?.trackId === 'random') say(track.name, 2.0)
           sound.play('race_beep')
         },
         onEvents: events => {
@@ -537,15 +545,28 @@ async function main() {
     }
   }
 
-  function start(mode: Race['mode']) {
+  async function start(mode: Race['mode']) {
     if (session?.role === 'host') {
       session.host.beginLoad()
       return
+    }
+    if (busy) return
+    const rolledRandom = settings.track === 'random'
+    if (rolledRandom) {
+      busy = true
+      try {
+        const picked = pickRandomTrack(lastRandomTrackId)
+        lastRandomTrackId = picked.id
+        await ensureTrack(picked.id)
+      } finally {
+        busy = false
+      }
     }
     ui.setPauseOnline(false)
     setUp(mode, mode === 'race' && settings.rivals !== 'none')
     sound.setMusicMode('track', { fresh: true, duck: false })
     go('drive')
+    if (rolledRandom) say(track.name, 2.0)
     if (mode === 'race') sound.play('race_beep')
   }
   function go(screen: UI['screen']) {
@@ -570,7 +591,7 @@ async function main() {
     if (touch.isEditing) touch.closeEditor(false)
     if (session) { leaveOnline(); return }
     setUp('free', false)
-    ui.showRecords(records)
+    ui.showRecords(records, settings.track === 'random')
     go('menu')
   }
   function back() {
@@ -618,17 +639,33 @@ async function main() {
 
   let busy = false
   async function pickTrack(id: string) {
+    if (busy) return
+    if (id === 'random') {
+      settings.track = 'random'
+      saveSettings(settings)
+      ui.useTrack(track, 'random')
+      ui.showRecords(records, true)
+      return
+    }
     const next = tracks.find(t => t.id === id)
-    if (!next || next === track || busy) return
+    if (!next) return
+    if (next === track) {
+      settings.track = next.id
+      saveSettings(settings)
+      ui.useTrack(next, next.id)
+      ui.showRecords(records, false)
+      return
+    }
     busy = true
     el('busy').hidden = false
     await new Promise(done => setTimeout(done, 30)) // let the message show: building a track holds everything up for a moment
     try {
       await useTrack(next)
+      settings.track = next.id
       saveSettings(settings)
-      ui.useTrack(next)
+      ui.useTrack(next, next.id)
       setUp('free', false)
-      ui.showRecords(records)
+      ui.showRecords(records, false)
     } finally {
       busy = false
       el('busy').hidden = true
@@ -636,10 +673,10 @@ async function main() {
   }
 
   const ui = new UI(cats, tracks, track, settings, {
-    race: () => start('race'),
-    roam: () => start('free'),
+    race: () => void start('race'),
+    roam: () => void start('free'),
     multi: () => { ui.setMultiStatus(''); go('multi-screen') },
-    restart: () => start(race.mode),
+    restart: () => void start(race.mode),
     choose: () => go('choose'),
     tracks: () => go('tracks'),
     pickTrack,
@@ -662,9 +699,11 @@ async function main() {
     lobbyTrack: id => {
       if (session?.role === 'host') {
         session.host.setTrack(id)
-        void ensureTrack(id).then(() => {
-          if (session?.role === 'host' && session.host.lobby.phase === 'lobby') setUp('free', false, session.host.lobby.players[0]?.cat)
-        })
+        if (id !== 'random') {
+          void ensureTrack(id).then(() => {
+            if (session?.role === 'host' && session.host.lobby.phase === 'lobby') setUp('free', false, session.host.lobby.players[0]?.cat)
+          })
+        }
       }
     },
     lobbyRivals: (rivals, count) => { if (session?.role === 'host') session.host.setRivals(rivals, count) },

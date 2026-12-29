@@ -2,8 +2,8 @@ import { clamp } from '../sim/math.ts'
 import type { RaceEvent } from '../sim/race.ts'
 import type { KartInput, KartState, RivalLevel } from '../sim/types.ts'
 
-/** Send snapshots every second 60 Hz tick (30 Hz) to halve bandwidth while keeping remote interpolation under ~75 ms. */
-export const SNAPSHOT_EVERY = 2
+/** Send snapshots every 60 Hz sim tick (~20 KB/s per guest) to cut remote interpolation lag in half for closer bumps. */
+export const SNAPSHOT_EVERY = 1
 /** Pack this many recent inputs in each packet so single lost datagrams never starve the host's jitter buffer. */
 export const REDUNDANT_INPUTS = 4
 
