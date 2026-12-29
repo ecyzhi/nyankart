@@ -225,7 +225,8 @@ async function main() {
       const showFs = !isStandalone() && (hasNativeFullscreen() || isTouchDevice() || touchActive)
       uiRef.setFullscreenButton(showFs, Boolean(fullscreenElement()))
     }
-    void updateWakeLock(drivingNow)
+    // Keep the phone screen awake while driving or hosting/waiting in a lobby so mobile OS doesn't drop the room socket.
+    void updateWakeLock(drivingNow || uiRef?.screen === 'lobby')
   }
 
   const resize = () => {
@@ -318,6 +319,7 @@ async function main() {
     } else if (session?.role === 'guest') {
       session.guest.close()
     }
+    ui.setLobbyBrokerNote('')
     session = null
     el('busy').hidden = true
     ui.setPauseOnline(false)
@@ -403,6 +405,9 @@ async function main() {
     ui.setMultiStatus('Opening room…', true)
     try {
       const transport = await createPeerHost()
+      transport.onBrokerStatus?.(status => {
+        ui.setLobbyBrokerNote(status === 'reconnecting' ? 'Reconnecting room…' : '')
+      })
       const ticker = new HostTicker()
       const host = new RaceHost(
         transport, cats, playerName, settings.cat, track.id, settings.rivals, Number(settings.rivalCount) || 5,
@@ -470,7 +475,9 @@ async function main() {
     const playerName = rawName.trim().slice(0, 16) || cats.find(c => c.id === settings.cat)?.name || 'Guest'
     ui.setMultiStatus(`Connecting to ${code}…`, true)
     try {
-      const transport = await connectPeerGuest(code)
+      const transport = await connectPeerGuest(code, {
+        onProgress: msg => ui.setMultiStatus(msg, true),
+      })
       const guest = new RaceGuest(transport, playerName, settings.cat, sessionToken(), {
         onWelcome: (peerId, lobby) => {
           ui.setMultiStatus('')
@@ -675,12 +682,28 @@ async function main() {
       const code = session?.role === 'host' ? session.host.lobby.roomCode : session?.role === 'guest' ? session.guest.lobby?.roomCode : ''
       if (!code) return
       const link = `${location.origin}${location.pathname}?room=${code}`
-      void navigator.clipboard?.writeText(link).then(() => {
-        ui.setLobbyCopyText('Link copied!')
-        setTimeout(() => ui.setLobbyCopyText('Copy invite link'), 1800)
-      }).catch(() => {
-        prompt('Copy this invite link:', link)
-      })
+      const fallbackCopy = () => {
+        void navigator.clipboard?.writeText(link).then(() => {
+          ui.setLobbyCopyText('Link copied!')
+          setTimeout(() => ui.setLobbyCopyText('Copy invite link'), 1800)
+        }).catch(() => {
+          prompt('Copy this invite link:', link)
+        })
+      }
+      // On phones, the native share sheet stays inside the browser so the host tab isn't frozen while sending the invite.
+      if (isTouchDevice() && typeof navigator.share === 'function') {
+        void navigator.share({ title: 'Nyankart', text: `Join my Nyankart room (${code})!`, url: link })
+          .then(() => {
+            ui.setLobbyCopyText('Invite shared!')
+            setTimeout(() => ui.setLobbyCopyText('Copy invite link'), 1800)
+          })
+          .catch(err => {
+            if (err instanceof Error && err.name === 'AbortError') return
+            fallbackCopy()
+          })
+        return
+      }
+      fallbackCopy()
     },
     pickScheme: scheme => {
       if (scheme === 'tilt') void touch.requestTiltPermission()

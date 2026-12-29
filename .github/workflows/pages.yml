@@ -26,6 +26,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          VITE_TURN_URL: ${{ vars.VITE_TURN_URL }}
+          VITE_ICE_SERVERS: ${{ secrets.VITE_ICE_SERVERS }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

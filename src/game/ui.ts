@@ -170,6 +170,8 @@ export class UI {
   private lastFocus: HTMLElement | null = null
   private controlsReturnToSettings = false
   private lobbyMyName = ''
+  private lobbyBrokerNote = ''
+  private lastLobbySummary = ''
   private tiltStatus: TiltStatus = 'idle'
   private musicListOpen = false
   private hasMusic = false
@@ -690,10 +692,16 @@ export class UI {
 
   setLobbyCopyText(label: string) { text('copy-link', label) }
 
+  setLobbyBrokerNote(note: string) {
+    this.lobbyBrokerNote = note
+    text('lobby-status', note || this.lastLobbySummary)
+  }
+
   showLobby(lobby: LobbyState, myId: string, isHost: boolean) {
     text('lobby-code', lobby.roomCode)
     const readyCount = lobby.players.filter(p => p.ready).length
-    text('lobby-status', lobby.phase === 'loading' ? 'Loading track for everyone…' : `${lobby.players.length} / 6 cats · ${readyCount} ready`)
+    this.lastLobbySummary = lobby.phase === 'loading' ? 'Loading track for everyone…' : `${lobby.players.length} / 6 cats · ${readyCount} ready`
+    text('lobby-status', this.lobbyBrokerNote || this.lastLobbySummary)
 
     const list = el('lobby-players')
     list.replaceChildren()

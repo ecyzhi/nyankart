@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { RaceGuest } from '../src/net/guest.ts'
 import { type CatEntry, RaceHost } from '../src/net/host.ts'
 import { LoopbackNetwork } from '../src/net/loopback.ts'
+import { describeConnectTimeout, parseIceServers } from '../src/net/ice.ts'
 import { decodeInputs, decodeSnapshot, encodeInputs, encodeSnapshot, type Standing } from '../src/net/protocol.ts'
 import { createKart, STEP } from '../src/sim/kart.ts'
 import type { RaceEvent } from '../src/sim/race.ts'
@@ -313,4 +314,30 @@ test('DNF timer finishes a multi-human race cleanly after the leader crosses', (
   assert.equal((hostStandings as Standing[])[0].finished, true)
   assert.equal((hostStandings as Standing[])[1].finished, false)
   host.close()
+})
+
+test('parseIceServers handles both Metered array and Cloudflare object TURN responses', () => {
+  const fromArray = parseIceServers([
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'turn:relay.example:443?transport=tcp', username: 'u', credential: 'p' },
+    { bad: true },
+  ])
+  assert.equal(fromArray.length, 2)
+  assert.equal(fromArray[1].username, 'u')
+  assert.equal(fromArray[1].credential, 'p')
+
+  const fromObject = parseIceServers({
+    iceServers: [{ urls: ['turn:a.example:3478', 'turns:a.example:443?transport=tcp'], username: 'cf', credential: 'tok' }],
+  })
+  assert.equal(fromObject.length, 1)
+  assert.deepEqual(fromObject[0].urls, ['turn:a.example:3478', 'turns:a.example:443?transport=tcp'])
+
+  assert.deepEqual(parseIceServers(null), [])
+})
+
+test('describeConnectTimeout distinguishes broker, unanswered host, and NAT/firewall blocks', () => {
+  assert.match(describeConnectTimeout('WH647P', 'broker', false), /matchmaking/i)
+  assert.match(describeConnectTimeout('WH647P', 'offer', false), /did not answer/i)
+  assert.match(describeConnectTimeout('WH647P', 'ice', false), /TURN relay/i)
+  assert.doesNotMatch(describeConnectTimeout('WH647P', 'ice', true), /TURN relay/i)
 })

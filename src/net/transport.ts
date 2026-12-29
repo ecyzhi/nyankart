@@ -16,6 +16,8 @@ export interface HostTransport {
   onJoin(cb: (peer: PeerLink) => void): void
   onMessage(cb: (peerId: string, channel: Channel, data: Uint8Array) => void): void
   onDrop(cb: (peerId: string) => void): void
+  /** Optional signaling-broker state updates so a mobile host sees if its room is reconnecting after app-switching. */
+  onBrokerStatus?(cb: (status: 'open' | 'reconnecting') => void): void
   close(): void
 }
 
