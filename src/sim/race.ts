@@ -151,12 +151,14 @@ function follow(r: Racer, { track }: Course) {
   if (!r.finished) r.progress = 100 * r.gatesPassed - Math.hypot(k.x - gx, k.z - gz)
 }
 
-/** Clocks, checkpoints and laps. Checkpoints have to be passed in order. */
+/** Clocks, checkpoints and laps. Checkpoints have to be passed in order, within the track. */
 function count(r: Racer, i: number, { track }: Course, events: RaceEvent[]) {
   r.raceTime += STEP
   r.lapTime += STEP
-  const [gx, gz] = track.gates[r.nextGate], heading = direction(track, gatePoint(track, r.nextGate)), x = r.kart.x - gx, z = r.kart.z - gz
-  if (x * Math.cos(heading) + z * Math.sin(heading) <= 0 || Math.hypot(x, z) >= track.gateReach) return
+  const [gx, gz] = track.gates[r.nextGate], heading = direction(track, gatePoint(track, r.nextGate))
+  const f = forward(heading), s = right(heading), x = r.kart.x - gx, z = r.kart.z - gz
+  const along = x * f.x + z * f.z, across = x * s.x + z * s.z
+  if (along <= 0 || along >= Math.min(track.gateReach, 4) || Math.abs(across) > track.halfWidth) return
   r.respawn = { x: gx, z: gz, heading }
   events.push({ type: 'gate', racer: i })
   if (r.nextGate === 0) {
@@ -210,12 +212,19 @@ function think(race: Race, r: Racer, course: Course): KartInput {
   }
   r.laneNow = moveTo(r.laneNow, want, STEP, 2.6)
   const angle = wrapAngle(Math.atan2(pz + side.z * r.laneNow - k.z, px + side.x * r.laneNow - k.x) - k.heading) / DEG
-  let gas = Math.abs(angle) < 26 || k.speed < 13 ? 1 : 0.25, steer = clamp(angle / 22, -1, 1)
-  // Now and then a burst on a straight, as a player gets from a drift
+  let gas = Math.abs(angle) < 26 || k.speed < 13 ? 1 : Math.abs(angle) < 40 ? 0.25 : 0, steer = clamp(angle / 22, -1, 1)
+  // Now and then a burst on a straight, as a player gets from a drift, if the road stays clear of sharp bends ahead
   r.burstWait -= STEP
   if (r.burstWait <= 0 && Math.abs(angle) < 3.5 && k.speed > 19) {
-    k.boostTime = 0.7
-    r.burstWait = random(race, 9, 20)
+    const bend = Math.max(
+      Math.abs(wrapAngle(direction(track, r.trackIndex + 8) - k.heading)),
+      Math.abs(wrapAngle(direction(track, r.trackIndex + 16) - k.heading)),
+      Math.abs(wrapAngle(direction(track, r.trackIndex + 24) - k.heading)),
+    ) / DEG
+    if (bend < 18) {
+      k.boostTime = 0.7
+      r.burstWait = random(race, 9, 20)
+    }
   }
   // Caught on something: back off, and after a few tries start again on the track
   if (r.reverseTime > 0) {

@@ -347,16 +347,21 @@ export class RaceGuest {
     }
   }
 
-  /**
-   * Advances client prediction ticks and returns smoothed render poses for every kart on the grid.
-   * Call once per animation frame (or fixed step in tests).
-   */
-  frame(dt: number, input: KartInput, nowMs: number): KartState[] {
+  /** Sends a periodic RTT ping so Ping stays live in the diagnostic bar even in the lobby. */
+  ping(nowMs: number) {
     this.currentNowMs = nowMs
     if (nowMs - this.lastPingAt >= 1000) {
       this.lastPingAt = nowMs
       this.sendCtrl({ type: 'ping', sentAt: nowMs })
     }
+  }
+
+  /**
+   * Advances client prediction ticks and returns smoothed render poses for every kart on the grid.
+   * Call once per animation frame (or fixed step in tests).
+   */
+  frame(dt: number, input: KartInput, nowMs: number): KartState[] {
+    this.ping(nowMs)
 
     if (this.active && this.course && this.owner) {
       let resetPending = !!input.reset

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { STEP } from '../src/sim/kart.ts'
+import { forward, right, STEP } from '../src/sim/kart.ts'
 import { createRace, type Entry, putBack, type Race, type RaceEvent, stepRace } from '../src/sim/race.ts'
+import { direction, gatePoint } from '../src/sim/track.ts'
 import type { KartInput, RivalLevel } from '../src/sim/types.ts'
 import { json, loadCourse } from './setup.ts'
 
@@ -80,6 +81,35 @@ test('checkpoints only count in order, so cutting across gives nothing', () => {
   move(0)
   assert.equal(r.lap, 2)
   assert.ok(r.lastLap > 0 && r.bestLap === r.lastLap)
+})
+
+test('checkpoints only count when passed within the track', () => {
+  const race = createRace(course, entries(false).slice(0, 1), 'race', 'normal', 1), r = race.racers[0]
+  run(race, 3.1)
+  const placeAt = (gate: number, along: number, across: number) => {
+    const [gx, gz] = track.gates[gate], heading = direction(track, gatePoint(track, gate))
+    const f = forward(heading), s = right(heading)
+    r.kart.x = gx + f.x * along + s.x * across
+    r.kart.z = gz + f.z * along + s.z * across
+    r.kart.speed = r.kart.slide = 0
+    run(race, STEP)
+  }
+  // Passing beside the track (outside halfWidth, even inside gateReach) does not count.
+  placeAt(0, 1.5, track.halfWidth + 1.2)
+  assert.deepEqual([r.lap, r.nextGate], [0, 0])
+  placeAt(0, 1.5, -(track.halfWidth + 2.5))
+  assert.deepEqual([r.lap, r.nextGate], [0, 0])
+  // Cutting around a gate and re-entering the track well past it does not count either.
+  placeAt(0, 6, 0)
+  assert.deepEqual([r.lap, r.nextGate], [0, 0])
+  // Passing inside the track (even close to the kerb) counts.
+  placeAt(0, 1.5, track.halfWidth - 0.4)
+  assert.deepEqual([r.lap, r.nextGate], [1, 1])
+  // Same for intermediate checkpoints.
+  placeAt(1, 1.5, track.halfWidth + 1.0)
+  assert.equal(r.nextGate, 1)
+  placeAt(1, 1.5, -(track.halfWidth - 0.4))
+  assert.equal(r.nextGate, 2)
 })
 
 test('back on track returns to the last checkpoint, not further on', () => {

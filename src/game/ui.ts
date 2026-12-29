@@ -150,7 +150,7 @@ export interface HudState {
   racers: HudRacer[]
   meIndex: number
   kart: KartState
-  netLabel: string
+  online: boolean
 }
 
 export interface Actions {
@@ -818,7 +818,7 @@ export class UI {
 
   hud(state: HudState, tuning: KartTuning, records: Records, note: string, driveTime: number, touchActive = false) {
     const me = state.racers[state.meIndex], k = state.kart, racing = state.mode === 'race', boosting = k.boostTime > 0
-    const online = !!state.netLabel
+    const online = state.online
     text('kmh', ((Math.abs(k.speed) * 3.6) / TOY).toFixed(1))
     const barScale = `scaleX(${(boosting ? k.boostTime / tuning.drift.maxBoostTime : Math.min(1, (k.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime)).toFixed(3)})`
     const boostBar = el('boost-bar')
@@ -827,8 +827,6 @@ export class UI {
     el('corner-hud').classList.toggle('racing', racing)
     show('laps', racing)
     show('place', state.racers.length > 1)
-    show('net-pill', online)
-    if (online) text('net-pill', state.netLabel)
     text('place', `${PLACES[me.place] ?? `${me.place}th`} of ${state.racers.length}`)
     text('lap', `Lap ${Math.min(Math.max(me.lap, 1), this.track.laps)} / ${this.track.laps}`)
     text('time', clock(me.raceTime))

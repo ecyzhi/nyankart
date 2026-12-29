@@ -8,12 +8,14 @@ export class Stats {
   private readonly frames = new Float32Array(COUNT)
   private at = 0; private filled = 0; private wait = 0
   private readonly box: HTMLElement
+  private readonly pingRow: HTMLElement
   private readonly graph: HTMLCanvasElement
   private readonly draw: CanvasRenderingContext2D
   private readonly values = new Map<string, HTMLElement>()
 
   constructor() {
     this.box = el('stats')
+    this.pingRow = el('stats-ping')
     this.graph = el<HTMLCanvasElement>('stats-graph')
     this.graph.width = WIDE * 2
     this.graph.height = HIGH * 2
@@ -32,8 +34,8 @@ export class Stats {
     if (e && e.textContent !== text) e.textContent = text
   }
 
-  /** `ms` is the time between frames, `work` how long the game itself needed for this one. */
-  update(on: boolean, ms: number, work: number, picture: { width: number; height: number; quality: string; triangles: number; calls: number }, me: { kart: KartState }) {
+  /** `ms` is the time between frames, `work` how long the game itself needed for this one. `pingMs` is null offline or -1 while pending. */
+  update(on: boolean, ms: number, work: number, picture: { width: number; height: number; quality: string; triangles: number; calls: number }, me: { kart: KartState }, pingMs: number | null = null) {
     if (this.box.hidden === on) this.box.hidden = !on
     this.frames[this.at] = ms
     this.at = (this.at + 1) % COUNT
@@ -60,6 +62,9 @@ export class Stats {
     this.set('frame', `${mean.toFixed(1)} ms`)
     this.set('slowest', `${Math.max(...recent).toFixed(1)} ms`)
     this.set('work', `${work.toFixed(1)} ms`)
+    const showPing = pingMs !== null
+    if (this.pingRow.hidden === showPing) this.pingRow.hidden = !showPing
+    if (showPing) this.set('ping', pingMs >= 0 ? `${Math.round(pingMs)} ms` : '-')
     this.set('picture', `${picture.width} x ${picture.height}`)
     this.set('quality', picture.quality)
     this.set('triangles', `${(picture.triangles / 1e6).toFixed(2)} M`)
