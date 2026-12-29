@@ -15,23 +15,19 @@ const BROKER_ONLY_ERRORS = new Set(['network', 'disconnected', 'server-error', '
 const TURN_CACHE_MS = 10 * 60 * 1000
 let cachedTurn: { servers: RTCIceServer[]; expiresAt: number } | null = null
 
-function readEnv(key: 'VITE_ICE_SERVERS' | 'VITE_TURN_URL'): string {
+function readTurnUrl(): string {
   const meta = (import.meta as unknown as { env?: Record<string, unknown> }).env
-  const val = meta?.[key]
+  const val = meta?.VITE_TURN_URL
   return typeof val === 'string' ? val.trim() : ''
 }
 
 /**
- * Loads optional TURN servers configured via VITE_ICE_SERVERS (JSON) or VITE_TURN_URL (credential endpoint),
+ * Loads optional short-lived TURN servers from VITE_TURN_URL (a backend/Worker credential endpoint),
  * always keeping default STUN servers so local/direct connections stay fast even if TURN fetch fails.
  */
 async function resolveIceServers(): Promise<RTCIceServer[]> {
   const extra: RTCIceServer[] = []
-  const inline = readEnv('VITE_ICE_SERVERS')
-  if (inline) {
-    try { extra.push(...parseIceServers(JSON.parse(inline))) } catch { /* ignore malformed env */ }
-  }
-  const turnUrl = readEnv('VITE_TURN_URL')
+  const turnUrl = readTurnUrl()
   if (turnUrl) {
     const now = Date.now()
     if (cachedTurn && cachedTurn.expiresAt > now) {
