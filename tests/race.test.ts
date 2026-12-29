@@ -151,6 +151,32 @@ test('auto-resets to the last checkpoint after 3 seconds off track or going the 
   assert.ok(Math.hypot(r.kart.x - r.respawn.x, r.kart.z - r.respawn.z) < 0.2)
 })
 
+test('with auto-reset off, off-track and wrong-way still flag alerts without resetting until manual reset', () => {
+  const race = createRace(course, entries(false).slice(0, 1), 'race', 'normal', 1, false), r = race.racers[0]
+  assert.equal(race.autoReset, false)
+  run(race, 3.1)
+
+  // Drive off track for 5 seconds: flagged offTrack, never auto-reset.
+  r.kart.z -= 18
+  const offEvents = run(race, 5)
+  assert.equal(r.offTrack, true)
+  assert.equal(r.autoReset, 0)
+  assert.equal(offEvents.some(e => e.type === 'reset'), false, 'no automatic reset off track')
+  assert.ok(Math.hypot(r.kart.x - r.respawn.x, r.kart.z - r.respawn.z) > 10, 'kart stayed off track')
+
+  // Manual reset still returns the kart to the last checkpoint.
+  const manual = stepRace(race, [{ gas: 0, steer: 0, drift: false, reset: true }], course)
+  assert.ok(manual.some(e => e.type === 'reset' && e.racer === 0))
+  assert.ok(Math.hypot(r.kart.x - r.respawn.x, r.kart.z - r.respawn.z) < 0.2)
+
+  // Driving the wrong way flags wrongWayTime without auto-resetting.
+  r.kart.heading += Math.PI
+  const wrongEvents = run(race, 5, FULL)
+  assert.ok(r.wrongWayTime > 0.8 || r.offTrack, 'alert condition flagged')
+  assert.equal(r.autoReset, 0)
+  assert.equal(wrongEvents.some(e => e.type === 'reset'), false, 'no automatic reset going wrong way')
+})
+
 test('a parked kart in the way is driven round or pushed, never a dead end', () => {
   const race = createRace(course, entries(false), 'race', 'normal', 3) // the player never touches the keys
   run(race, 200, undefined, () => race.racers.slice(1).every(r => r.finished))

@@ -11,13 +11,19 @@ export interface PeerLink {
   close(): void
 }
 
+export type BrokerStatus = 'connecting' | 'open' | 'reconnecting' | 'offline'
+
 export interface HostTransport {
   readonly roomCode: string
   onJoin(cb: (peer: PeerLink) => void): void
   onMessage(cb: (peerId: string, channel: Channel, data: Uint8Array) => void): void
   onDrop(cb: (peerId: string) => void): void
-  /** Optional signaling-broker state updates so a mobile host sees if its room is reconnecting after app-switching. */
-  onBrokerStatus?(cb: (status: 'open' | 'reconnecting') => void): void
+  /** Optional signaling-broker state updates so hosts see room connectivity and mobile reconnects. */
+  onBrokerStatus?(cb: (status: BrokerStatus) => void): void
+  /** Called if the broker had to pick a fresh room code before going online (e.g. code collision). */
+  onCodeChange?(cb: (roomCode: string) => void): void
+  /** Re-attempts connecting to the matchmaking broker after an offline failure. */
+  reconnect?(): void
   close(): void
 }
 

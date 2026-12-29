@@ -10,6 +10,18 @@ import type { Channel, HostTransport, PeerLink } from './transport.ts'
 
 export interface CatEntry { id: string; name: string; skill: number; lane: number }
 
+export interface HostRoomOptions {
+  trackId: string
+  /** Max player slots (1..6). Defaults to 6. */
+  maxPlayers?: number
+  /** Bot difficulty that fills empty slots on race start, or 'none' (default). */
+  bots?: 'none' | RivalLevel
+  /** Whether off-track / wrong-way / missed-checkpoint drivers auto-reset after 3 s. Defaults to true. */
+  autoReset?: boolean
+  /** For ?auto dev testing: let the solo host's cat drive itself. */
+  autoHost?: boolean
+}
+
 export interface HostCallbacks {
   /** Concrete track IDs eligible when the lobby track is set to 'random'. */
   trackIds?: string[]
@@ -49,6 +61,7 @@ export class RaceHost {
   readonly lobby: LobbyState
   private readonly cats: CatEntry[]
   private readonly trackIds: string[]
+  private readonly autoHost: boolean
   private readonly cb: HostCallbacks
   private readonly guests = new Map<string, GuestSeat>()
   private readonly peerToGuest = new Map<string, GuestSeat>()
@@ -72,29 +85,32 @@ export class RaceHost {
     cats: CatEntry[],
     hostName: string,
     hostCat: string,
-    trackId: string,
-    rivals: 'none' | RivalLevel,
-    rivalCount: number,
+    options: HostRoomOptions,
     cb: HostCallbacks = {},
   ) {
     this.transport = transport
     this.cats = cats
+    this.autoHost = !!options.autoHost
     this.cb = cb
+    const trackId = options.trackId
     this.trackIds = cb.trackIds?.length ? cb.trackIds.slice() : [trackId === 'random' ? 'living' : trackId]
     this.activeTrackId = trackId === 'random' ? this.trackIds[0] : trackId
     const chosenCat = cats.some(c => c.id === hostCat) ? hostCat : cats[0].id
+    const maxPlayers = Math.max(1, Math.min(MAX_PLAYERS, Math.trunc(options.maxPlayers ?? MAX_PLAYERS)))
     this.lobby = {
       roomCode: transport.roomCode,
       phase: 'lobby',
       trackId,
-      rivals,
-      rivalCount: Math.max(0, Math.min(5, rivalCount)),
+      maxPlayers,
+      bots: options.bots ?? 'none',
+      autoReset: options.autoReset ?? true,
       players: [{ id: this.hostId, name: hostName || 'Host', cat: chosenCat, host: true, ready: true, connected: true }],
     }
 
     transport.onJoin(peer => this.handleJoin(peer))
     transport.onMessage((peerId, channel, data) => this.handleMessage(peerId, channel, data))
     transport.onDrop(peerId => this.handleDrop(peerId))
+    transport.onCodeChange?.(code => this.setRoomCode(code))
   }
 
   get currentRace() { return this.race }
@@ -228,9 +244,9 @@ export class RaceHost {
         this.sendCtrl(existing.peer, { type: 'welcome', peerId: existing.id, roomCode: this.lobby.roomCode, lobby: this.lobby })
         this.notifyLobby()
         if ((this.lobby.phase === 'loading' || this.lobby.phase === 'racing') && existing.racerIndex >= 0) {
-          const level = this.lobby.rivals === 'none' ? 'normal' : this.lobby.rivals
+          const level = this.lobby.bots === 'none' ? 'normal' : this.lobby.bots
           this.sendCtrl(existing.peer, {
-            type: 'load', raceId: this.raceId, trackId: this.activeTrackId, level, seed: this.seed,
+            type: 'load', raceId: this.raceId, trackId: this.activeTrackId, level, autoReset: this.lobby.autoReset, seed: this.seed,
             myIndex: existing.racerIndex, entries: this.entries,
           })
         }
@@ -245,8 +261,8 @@ export class RaceHost {
       return
     }
 
-    if (this.lobby.players.length >= MAX_PLAYERS) {
-      this.sendCtrl(seat.peer, { type: 'error', message: 'This room is full (6 cats max).' })
+    if (this.lobby.players.length >= this.lobby.maxPlayers) {
+      this.sendCtrl(seat.peer, { type: 'error', message: `This room is full (${this.lobby.maxPlayers} / ${this.lobby.maxPlayers} players).` })
       seat.peer?.close()
       this.peerToGuest.delete(seat.id)
       return
@@ -285,16 +301,41 @@ export class RaceHost {
   }
 
   // --- Host lobby controls -------------------------------------------------------------------------------
+  setRoomCode(code: string) {
+    if (!code || code === this.lobby.roomCode) return
+    this.lobby.roomCode = code
+    this.notifyLobby()
+  }
+
   setTrack(trackId: string) {
     if (this.lobby.phase !== 'lobby') return
     this.lobby.trackId = trackId
     this.notifyLobby()
   }
 
-  setRivals(rivals: 'none' | RivalLevel, rivalCount: number) {
+  /** Sets max player slots (1..6), never below the number of players currently in the room. */
+  setMaxPlayers(count: number): boolean {
+    if (this.lobby.phase !== 'lobby') return false
+    const target = Math.trunc(count)
+    if (!Number.isFinite(target)) return false
+    const minAllowed = Math.max(1, this.lobby.players.length)
+    const clamped = Math.max(minAllowed, Math.min(MAX_PLAYERS, target))
+    if (clamped !== this.lobby.maxPlayers) {
+      this.lobby.maxPlayers = clamped
+      this.notifyLobby()
+    }
+    return clamped === target
+  }
+
+  setBots(bots: 'none' | RivalLevel) {
     if (this.lobby.phase !== 'lobby') return
-    this.lobby.rivals = rivals
-    this.lobby.rivalCount = Math.max(0, Math.min(5, rivalCount))
+    this.lobby.bots = bots
+    this.notifyLobby()
+  }
+
+  setAutoReset(autoReset: boolean) {
+    if (this.lobby.phase !== 'lobby') return
+    this.lobby.autoReset = !!autoReset
     this.notifyLobby()
   }
 
@@ -369,7 +410,8 @@ export class RaceHost {
 
     const humans = this.lobby.players.slice()
     const takenCats = new Set(humans.map(p => p.cat))
-    const botBudget = this.lobby.rivals === 'none' ? 0 : Math.min(this.lobby.rivalCount, MAX_PLAYERS - humans.length)
+    const emptySlots = Math.max(0, this.lobby.maxPlayers - humans.length)
+    const botBudget = this.lobby.bots === 'none' ? 0 : emptySlots
     const botCats = this.cats.filter(c => !takenCats.has(c.id))
     // Seeded deterministic shuffle for bots and human grid slots so no player gets permanent pole position.
     let s = this.seed
@@ -389,9 +431,10 @@ export class RaceHost {
     const entries: RaceSlotInfo[] = []
     humans.forEach((p, idx) => {
       const look = this.cats.find(c => c.id === p.cat)!
+      const autoDrive = this.autoHost && humans.length === 1 && p.host
       entries.push({
         cat: look.id, name: p.name, skill: look.skill, lane: look.lane,
-        bot: false, human: true, slot: humanSlots[idx], peerId: p.id,
+        bot: autoDrive, human: true, slot: humanSlots[idx], peerId: p.id,
       })
     })
     chosenBots.forEach((c, idx) => {
@@ -411,7 +454,7 @@ export class RaceHost {
       g.loadedRaceId = 0
     }
 
-    const level = this.lobby.rivals === 'none' ? 'normal' : this.lobby.rivals
+    const level = this.lobby.bots === 'none' ? 'normal' : this.lobby.bots
     if (this.lobby.trackId === 'random') {
       const pool = this.trackIds.length > 1 ? this.trackIds.filter(id => id !== this.lastResolvedTrack) : this.trackIds
       this.activeTrackId = pool[Math.floor(rand() * pool.length)] ?? this.trackIds[0]
@@ -422,7 +465,7 @@ export class RaceHost {
     this.notifyLobby()
     for (const g of this.guests.values()) {
       this.sendCtrl(g.peer, {
-        type: 'load', raceId: this.raceId, trackId: this.activeTrackId, level, seed: this.seed,
+        type: 'load', raceId: this.raceId, trackId: this.activeTrackId, level, autoReset: this.lobby.autoReset, seed: this.seed,
         myIndex: g.racerIndex, entries,
       })
     }
@@ -451,11 +494,11 @@ export class RaceHost {
 
   private launch() {
     if (!this.course) return
-    const level = this.lobby.rivals === 'none' ? 'normal' : this.lobby.rivals
+    const level = this.lobby.bots === 'none' ? 'normal' : this.lobby.bots
     const simEntries: Entry[] = this.entries.map(e => ({
       cat: e.cat, skill: e.skill, lane: e.lane, bot: e.bot, human: e.human, slot: e.slot,
     }))
-    this.race = createRace(this.course, simEntries, 'race', level, this.seed)
+    this.race = createRace(this.course, simEntries, 'race', level, this.seed, this.lobby.autoReset)
     // Any guest that dropped while loading starts as a bot.
     for (const g of this.guests.values()) {
       if (!g.peer && g.racerIndex >= 0) this.race.racers[g.racerIndex].bot = true
@@ -575,6 +618,12 @@ export class RaceHost {
     this.broadcastCtrl({ type: 'results', raceId: this.raceId, standings })
     this.notifyLobby()
     this.cb.onResults?.(standings)
+  }
+
+  /** Lets bots finish and the player cat roll on in the background during solo results. */
+  stepPostFinish() {
+    if (this.lobby.phase !== 'results' || this.guests.size > 0 || !this.race || !this.course) return
+    stepRace(this.race, [], this.course)
   }
 
   returnToLobby() {

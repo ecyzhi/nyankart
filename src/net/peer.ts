@@ -1,7 +1,7 @@
 import { type DataConnection, Peer, type PeerJSOption } from 'peerjs'
 import { cleanRoomCode, DEFAULT_ICE, describeConnectTimeout, type GuestConnectStage, hasTurnServer, parseIceServers } from './ice.ts'
 import { makeRoomCode } from './protocol.ts'
-import type { Channel, GuestTransport, HostTransport, PeerLink } from './transport.ts'
+import type { BrokerStatus, Channel, GuestTransport, HostTransport, PeerLink } from './transport.ts'
 
 export { cleanRoomCode, describeConnectTimeout, parseIceServers }
 
@@ -118,14 +118,14 @@ export async function createPeerHost(preferredCode?: string, options?: PeerJSOpt
     const joinCbs: ((p: PeerLink) => void)[] = []
     const msgCbs: ((peerId: string, channel: Channel, data: Uint8Array) => void)[] = []
     const dropCbs: ((peerId: string) => void)[] = []
-    const brokerCbs: ((status: 'open' | 'reconnecting') => void)[] = []
+    const brokerCbs: ((status: BrokerStatus) => void)[] = []
     const links = new Map<string, { conn: DataConnection; sim: RTCDataChannel | null }>()
     let settled = false
     let closed = false
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null
     let backoffMs = 1000
 
-    const emitBroker = (status: 'open' | 'reconnecting') => {
+    const emitBroker = (status: BrokerStatus) => {
       for (const cb of brokerCbs) cb(status)
     }
 
@@ -271,6 +271,85 @@ export async function createPeerHost(preferredCode?: string, options?: PeerJSOpt
       })
     })
   })
+}
+
+/**
+ * Returns a HostTransport immediately with a room code while registering on PeerJS in the background.
+ * Solo players can configure and start right away even if offline; friends can join as soon as the broker opens.
+ */
+export function createRoomHostTransport(preferredCode?: string, options?: PeerJSOption): HostTransport {
+  let currentCode = cleanRoomCode(preferredCode ?? '') || makeRoomCode(6)
+  let inner: HostTransport | null = null
+  let status: BrokerStatus = 'connecting'
+  let closed = false
+  let attemptId = 0
+
+  const joinCbs: ((p: PeerLink) => void)[] = []
+  const msgCbs: ((peerId: string, channel: Channel, data: Uint8Array) => void)[] = []
+  const dropCbs: ((peerId: string) => void)[] = []
+  const brokerCbs: ((s: BrokerStatus) => void)[] = []
+  const codeCbs: ((code: string) => void)[] = []
+
+  const emitStatus = (next: BrokerStatus) => {
+    status = next
+    for (const cb of brokerCbs) cb(next)
+  }
+
+  const connect = (code: string, retriesLeft: number) => {
+    if (closed) return
+    const myAttempt = ++attemptId
+    inner?.close()
+    inner = null
+    emitStatus('connecting')
+
+    void createPeerHost(code, options).then(
+      live => {
+        if (closed || myAttempt !== attemptId) { live.close(); return }
+        inner = live
+        live.onJoin(p => { for (const cb of joinCbs) cb(p) })
+        live.onMessage((pid, ch, data) => { for (const cb of msgCbs) cb(pid, ch, data) })
+        live.onDrop(pid => { for (const cb of dropCbs) cb(pid) })
+        live.onBrokerStatus?.(s => { if (!closed && myAttempt === attemptId) emitStatus(s) })
+        emitStatus('open')
+      },
+      err => {
+        if (closed || myAttempt !== attemptId) return
+        const msg = err instanceof Error ? err.message : ''
+        if (retriesLeft > 0 && /already in use/i.test(msg)) {
+          currentCode = makeRoomCode(6)
+          for (const cb of codeCbs) cb(currentCode)
+          connect(currentCode, retriesLeft - 1)
+          return
+        }
+        emitStatus('offline')
+      },
+    )
+  }
+
+  const onOnline = () => {
+    if (!closed && status === 'offline') connect(currentCode, 1)
+  }
+  if (typeof addEventListener === 'function') addEventListener('online', onOnline)
+
+  connect(currentCode, 2)
+
+  return {
+    get roomCode() { return currentCode },
+    onJoin: cb => void joinCbs.push(cb),
+    onMessage: cb => void msgCbs.push(cb),
+    onDrop: cb => void dropCbs.push(cb),
+    onBrokerStatus: cb => { brokerCbs.push(cb); cb(status) },
+    onCodeChange: cb => void codeCbs.push(cb),
+    reconnect: () => { if (!closed && (status === 'offline' || !inner)) connect(currentCode, 1) },
+    close: () => {
+      if (closed) return
+      closed = true
+      attemptId++
+      if (typeof removeEventListener === 'function') removeEventListener('online', onOnline)
+      inner?.close()
+      inner = null
+    },
+  }
 }
 
 export interface ConnectGuestOptions {

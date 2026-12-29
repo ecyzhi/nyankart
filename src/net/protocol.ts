@@ -22,8 +22,12 @@ export interface LobbyState {
   roomCode: string
   phase: RoomPhase
   trackId: string
-  rivals: 'none' | RivalLevel
-  rivalCount: number
+  /** Max player slots in the room (1 to 6). Cannot be lowered below the current number of players. */
+  maxPlayers: number
+  /** Difficulty of bots that auto-fill empty slots on race start, or 'none' to start without bots. */
+  bots: 'none' | RivalLevel
+  /** Whether off-track, wrong-way, or missed-checkpoint drivers auto-reset after 3 seconds. */
+  autoReset: boolean
   players: LobbyPlayer[]
 }
 
@@ -59,7 +63,7 @@ export type CtrlMsg =
   | { type: 'ping'; sentAt: number }
   | { type: 'welcome'; peerId: string; roomCode: string; lobby: LobbyState }
   | { type: 'lobby'; lobby: LobbyState }
-  | { type: 'load'; raceId: number; trackId: string; level: RivalLevel; seed: number; myIndex: number; entries: RaceSlotInfo[] }
+  | { type: 'load'; raceId: number; trackId: string; level: RivalLevel; autoReset: boolean; seed: number; myIndex: number; entries: RaceSlotInfo[] }
   | { type: 'start'; raceId: number; serverTick: number }
   | { type: 'event'; tick: number; events: RaceEvent[] }
   | { type: 'dnf'; secondsLeft: number }

@@ -1,7 +1,7 @@
 import { createKart, forward, right, STEP, stepKart } from '../sim/kart.ts'
 import { approach, clamp, DEG, lerp, wrapAngle } from '../sim/math.ts'
 import { bumpPair, type Course, type RaceEvent } from '../sim/race.ts'
-import { gridPlace } from '../sim/track.ts'
+import { gridPlace, startPlace } from '../sim/track.ts'
 import type { KartInput, KartState, KartTuning, RivalLevel } from '../sim/types.ts'
 import {
   type CtrlMsg, decodeCtrl, decodeSnapshot, encodeCtrl, encodeInputs,
@@ -165,7 +165,7 @@ export class RaceGuest {
     this.course = course
     this.raceId = raceId
     const e = this.entries[this.myIndex]
-    const p = gridPlace(course.track, e?.slot ?? this.myIndex)
+    const p = this.entries.length === 1 ? startPlace(course.track) : gridPlace(course.track, e?.slot ?? this.myIndex)
     this.owner = createKart(p.x, p.z, p.heading, course.tuning)
     this.prevOwner = { ...this.owner }
     this.errX = this.errY = this.errZ = this.errH = 0
@@ -174,7 +174,7 @@ export class RaceGuest {
     this.recent = []
     this.history = []
     this.latestRacers = this.entries.map(slot => {
-      const gp = gridPlace(course.track, slot.slot)
+      const gp = this.entries.length === 1 ? startPlace(course.track) : gridPlace(course.track, slot.slot)
       return {
         x: gp.x, y: course.tuning.hull.centreHeight, z: gp.z, heading: gp.heading,
         speed: 0, slide: 0, steer: 0, turnRate: 0, driftSide: 0,

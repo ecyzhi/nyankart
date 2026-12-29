@@ -1,4 +1,5 @@
 import type { LobbyState, Standing } from '../net/protocol.ts'
+import type { BrokerStatus } from '../net/transport.ts'
 import type { Race, Racer } from '../sim/race.ts'
 import type { KartState, KartTuning, RivalLevel, TrackPlan } from '../sim/types.ts'
 import { url } from './files.ts'
@@ -8,7 +9,7 @@ import { defaultSettings, isTouchDevice, type Records, type Settings } from './s
 import type { TiltStatus } from './touch.ts'
 import { CONTROL_SCHEMES, type ControlScheme, mirrorLayout } from './touchLayout.ts'
 
-export type Screen = 'menu' | 'choose' | 'tracks' | 'multi-screen' | 'lobby' | 'drive' | 'pause' | 'results'
+export type Screen = 'menu' | 'lobby' | 'drive' | 'pause' | 'results'
 export const el = <T extends HTMLElement>(id: string) => {
   const e = document.getElementById(id)
   if (!e) throw new Error(`index.html has no #${id}`)
@@ -116,26 +117,11 @@ export function drawMap(canvas: HTMLCanvasElement, track: TrackPlan, size: numbe
   g.stroke()
 }
 
-/** Draws a dashed track ring with a question mark for the Random track card. */
-function drawRandomMap(canvas: HTMLCanvasElement, size: number) {
-  canvas.width = canvas.height = size
-  const g = canvas.getContext('2d')!, c = size / 2, r = size * 0.34
-  g.lineCap = 'round'
-  g.setLineDash([size * 0.11, size * 0.08])
-  g.beginPath()
-  g.arc(c, c, r, 0, Math.PI * 2)
-  g.lineWidth = size * 0.062
-  g.strokeStyle = 'rgb(43 22 14 / 0.92)'
-  g.stroke()
-  g.lineWidth = size * 0.04
-  g.strokeStyle = '#fff4e0'
-  g.stroke()
-  g.setLineDash([])
-  g.fillStyle = '#ffc61a'
-  g.font = `800 ${Math.round(size * 0.44)}px Roboto, "Segoe UI", system-ui, sans-serif`
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillText('?', c, c + size * 0.02)
+const BOT_LABELS: Record<'none' | RivalLevel, string> = {
+  none: 'None',
+  easy: 'Easy',
+  normal: 'Normal',
+  hard: 'Hard',
 }
 
 export interface HudRacer {
@@ -154,11 +140,13 @@ export interface HudState {
 }
 
 export interface Actions {
-  race(): void; roam(): void; multi(): void; choose(): void; tracks(): void; pickTrack(id: string): void; resume(): void; restart(): void; menu(): void; back(): void
-  pickCat(id: string): void; settings(s: Settings): void; sound(name: 'ui_move' | 'ui_click'): void
-  hostRoom(name: string): void; joinRoom(code: string, name: string): void
-  lobbyName(name: string): void; lobbyPickCat(id: string): void; lobbyTrack(id: string): void; lobbyRivals(rivals: 'none' | RivalLevel, count: number): void
-  lobbyAction(): void; lobbyKick(playerId: string): void; lobbyLeave(): void; backToLobby(): void; copyInvite(): void
+  play(): void; raceAgain(): void; resume(): void; restart(): void; menu(): void; back(): void
+  settings(s: Settings): void; sound(name: 'ui_move' | 'ui_click'): void
+  joinRoom(code: string): void
+  lobbyName(name: string): void; lobbyPickCat(id: string): void; lobbyTrack(id: string): void
+  lobbyMaxPlayers(count: number): void; lobbyBots(bots: 'none' | RivalLevel): void; lobbyAutoReset(on: boolean): void
+  lobbyAction(): void; lobbyKick(playerId: string): void; lobbyLeave(): void; backToRoom(): void; copyInvite(): void
+  lobbyRetryBroker(): void
   pickScheme(scheme: ControlScheme): void
   customizeLayout(): void
   toggleFullscreen(): void
@@ -176,12 +164,22 @@ function songLength(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+export interface ConfirmOptions {
+  title: string
+  message: string
+  okLabel: string
+  cancelLabel?: string
+  danger?: boolean
+  onConfirm: () => void
+}
+
 /** The menus and the race display. They only show things and pass clicks on; the rules live elsewhere. */
 export class UI {
   screen: Screen = 'menu'
   settingsOpen = false
   controlsOpen = false
   fsHelpOpen = false
+  confirmOpen = false
   editingLayout = false
   private settings: Settings
   private readonly cats: CatLook[]
@@ -190,10 +188,12 @@ export class UI {
   private readonly plate = document.createElement('canvas')
   private readonly dots: HTMLElement[]
   private lastFocus: HTMLElement | null = null
+  private confirmReturnFocus: HTMLElement | null = null
+  private confirmAction: (() => void) | null = null
   private controlsReturnToSettings = false
   private lobbyMyName = ''
-  private lobbyBrokerNote = ''
-  private lastLobbySummary = ''
+  private brokerStatus: BrokerStatus = 'connecting'
+  private lobbyIsHost = true
   private tiltStatus: TiltStatus = 'idle'
   private musicListOpen = false
   private hasMusic = false
@@ -209,11 +209,16 @@ export class UI {
     this.track = track
     this.settings = settings
     const on = (id: string, run: () => void) => el(id).addEventListener('click', run)
-    on('race', act.race); on('roam', act.roam); on('multi', act.multi); on('cat', act.choose); on('track', act.tracks); on('track-chosen', act.back); on('again', act.race)
-    on('resume', act.resume); on('restart', act.restart); on('to-menu', act.menu); on('results-menu', act.menu); on('results-lobby', act.backToLobby); on('chosen', act.back)
-    on('multi-back', act.back); on('copy-link', act.copyInvite); on('lobby-go', act.lobbyAction); on('lobby-leave', act.lobbyLeave)
+    on('play', act.play); on('again', act.raceAgain)
+    on('resume', act.resume); on('restart', act.restart); on('pause-room', act.backToRoom)
+    on('to-menu', act.menu); on('results-menu', act.menu); on('results-lobby', act.backToRoom)
+    on('copy-link', act.copyInvite); on('lobby-go', act.lobbyAction); on('lobby-leave', act.lobbyLeave)
+    on('lobby-retry', act.lobbyRetryBroker)
     for (const b of document.querySelectorAll('[data-fullscreen]')) b.addEventListener('click', act.toggleFullscreen)
     on('fs-help-done', () => this.closeFsHelp())
+    on('confirm-cancel', () => this.closeConfirm(false))
+    on('confirm-ok', () => this.closeConfirm(true))
+    el('confirm-modal').addEventListener('click', e => { if (e.target === el('confirm-modal')) this.closeConfirm(false) })
     on('rotate-lock', act.rotateFullscreen)
     on('rotate-menu', act.rotateExit)
 
@@ -232,17 +237,11 @@ export class UI {
       this.setMusicListOpen(false)
     })
 
-    const nameInput = el<HTMLInputElement>('player-name')
     const lobbyNameInput = el<HTMLInputElement>('lobby-name')
     const codeInput = el<HTMLInputElement>('join-code')
-    nameInput.value = settings.playerName
-    nameInput.addEventListener('input', () => {
-      this.settings = { ...this.settings, playerName: nameInput.value.trim().slice(0, 16) }
-      act.settings(this.settings)
-    })
+    lobbyNameInput.value = settings.playerName
     lobbyNameInput.addEventListener('input', () => {
       const trimmed = lobbyNameInput.value.trim().slice(0, 16)
-      nameInput.value = trimmed
       this.settings = { ...this.settings, playerName: trimmed }
       act.settings(this.settings)
       if (trimmed) act.lobbyName(trimmed)
@@ -251,22 +250,21 @@ export class UI {
       if (!lobbyNameInput.value.trim() && this.lobbyMyName) lobbyNameInput.value = this.lobbyMyName
     })
     lobbyNameInput.addEventListener('keydown', e => { if (e.key === 'Enter') lobbyNameInput.blur() })
-    on('host-room', () => act.hostRoom(nameInput.value))
-    on('join-room', () => act.joinRoom(codeInput.value, nameInput.value))
-    codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') act.joinRoom(codeInput.value, nameInput.value) })
+    on('join-room', () => act.joinRoom(codeInput.value))
+    codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') act.joinRoom(codeInput.value) })
 
     const lobbyTrack = el<HTMLSelectElement>('lobby-track')
-    const lobbyRivals = el<HTMLSelectElement>('lobby-rivals')
-    const lobbyCount = el<HTMLSelectElement>('lobby-rival-count')
+    const lobbyMaxPlayers = el<HTMLSelectElement>('lobby-max-players')
+    const lobbyBots = el<HTMLSelectElement>('lobby-bots')
+    const lobbyAutoReset = el<HTMLInputElement>('lobby-auto-reset')
     lobbyTrack.append(new Option('Random', 'random'))
     for (const t of tracks) lobbyTrack.append(new Option(t.name, t.id))
     lobbyTrack.addEventListener('change', () => act.lobbyTrack(lobbyTrack.value))
-    const sendRivals = () => act.lobbyRivals(lobbyRivals.value as 'none' | RivalLevel, Number(lobbyCount.value))
-    lobbyRivals.addEventListener('change', sendRivals)
-    lobbyCount.addEventListener('change', sendRivals)
+    lobbyMaxPlayers.addEventListener('change', () => act.lobbyMaxPlayers(Number(lobbyMaxPlayers.value)))
+    lobbyBots.addEventListener('change', () => act.lobbyBots(lobbyBots.value as 'none' | RivalLevel))
+    lobbyAutoReset.addEventListener('change', () => act.lobbyAutoReset(lobbyAutoReset.checked))
 
     for (const b of document.querySelectorAll('[data-open=settings]')) b.addEventListener('click', () => this.openSettings())
-    for (const b of document.querySelectorAll('[data-open=controls]')) b.addEventListener('click', () => this.openControls(false))
     on('settings-controls', () => this.openControls(true))
     on('settings-done', () => this.closeSettings())
     on('controls-done', () => this.closeControls())
@@ -280,41 +278,15 @@ export class UI {
     this.initControlsModal()
 
     for (const c of cats) {
-      const makeCard = (click: () => void, attr: 'cat' | 'lobbyCat') => {
-        const b = document.createElement('button'), face = new Image()
-        b.type = 'button'
-        b.className = 'card'
-        b.dataset[attr] = c.id
-        face.src = url(c.portrait)
-        face.alt = ''
-        b.append(face, c.name)
-        b.addEventListener('click', click)
-        return b
-      }
-      el('cards').append(makeCard(() => { act.pickCat(c.id); this.settings.cat = c.id; this.markCat() }, 'cat'))
-      el('lobby-cats').append(makeCard(() => act.lobbyPickCat(c.id), 'lobbyCat'))
-    }
-    for (const t of tracks) {
-      const b = document.createElement('button'), map = document.createElement('canvas'), words = document.createElement('span')
+      const b = document.createElement('button'), face = new Image()
       b.type = 'button'
-      b.className = 'card track'
-      b.dataset.track = t.id
-      drawMap(map, t, 220)
-      words.append(t.name, Object.assign(document.createElement('small'), { textContent: `${t.place}, ${Math.round(t.length / TOY)} m` }))
-      b.append(map, words)
-      b.addEventListener('click', () => act.pickTrack(t.id))
-      el('track-cards').append(b)
-    }
-    {
-      const b = document.createElement('button'), map = document.createElement('canvas'), words = document.createElement('span')
-      b.type = 'button'
-      b.className = 'card track'
-      b.dataset.track = 'random'
-      drawRandomMap(map, 220)
-      words.append('Random', Object.assign(document.createElement('small'), { textContent: 'New track every race' }))
-      b.append(map, words)
-      b.addEventListener('click', () => act.pickTrack('random'))
-      el('track-cards').append(b)
+      b.className = 'card'
+      b.dataset.lobbyCat = c.id
+      face.src = url(c.portrait)
+      face.alt = ''
+      b.append(face, c.name)
+      b.addEventListener('click', () => act.lobbyPickCat(c.id))
+      el('lobby-cats').append(b)
     }
     for (const input of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('#settings [name]'))
       input.addEventListener('input', () => {
@@ -342,7 +314,6 @@ export class UI {
       return d
     })
     this.fillSettings()
-    this.markCat()
     this.useTrack(track, settings.track === 'random' ? 'random' : track.id)
   }
 
@@ -441,15 +412,13 @@ export class UI {
     this.track = track
     this.settings.track = selectedId
     drawMap(this.plate, track, 440)
-    text('track-name', selectedId === 'random' ? 'Random' : track.name)
-    for (const b of document.querySelectorAll<HTMLElement>('.track')) b.setAttribute('aria-pressed', String(b.dataset.track === selectedId))
   }
 
-  get menuOpen() { return this.settingsOpen || this.controlsOpen || this.fsHelpOpen || this.editingLayout || this.screen !== 'drive' }
+  get menuOpen() { return this.confirmOpen || this.settingsOpen || this.controlsOpen || this.fsHelpOpen || this.editingLayout || this.screen !== 'drive' }
 
   /** Arrow keys and a gamepad step through whatever menu is open. */
   moveFocus(step: number) {
-    const panel = this.fsHelpOpen ? el('fs-help') : this.controlsOpen ? el('controls-modal') : this.settingsOpen ? el('settings') : el(this.screen)
+    const panel = this.confirmOpen ? el('confirm-modal') : this.fsHelpOpen ? el('fs-help') : this.controlsOpen ? el('controls-modal') : this.settingsOpen ? el('settings') : el(this.screen)
     const all = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), select, input')].filter(e => e.offsetParent !== null)
     const at = all.indexOf(document.activeElement as HTMLElement)
     all[at < 0 ? 0 : (at + step + all.length) % all.length]?.focus()
@@ -469,15 +438,13 @@ export class UI {
   go(screen: Screen) {
     this.screen = screen
     this.setMusicListOpen(false)
-    for (const s of ['menu', 'choose', 'tracks', 'multi-screen', 'lobby', 'pause', 'results'] as const) show(s, s === screen && !this.editingLayout)
+    for (const s of ['menu', 'lobby', 'pause', 'results'] as const) show(s, s === screen && !this.editingLayout)
     show('hud', (screen === 'drive' || screen === 'pause') && !this.editingLayout)
     this.syncMusicVisibility()
     if (screen === 'drive') (document.activeElement as HTMLElement | null)?.blur()
     else if (!this.editingLayout) {
       const panel = el(screen)
-      const target = screen === 'choose' || screen === 'tracks'
-        ? panel.querySelector<HTMLElement>('[aria-pressed=true]')
-        : (panel.querySelector<HTMLElement>('button.main:not(:disabled)') ?? panel.querySelector<HTMLElement>('button:not(:disabled)'))
+      const target = panel.querySelector<HTMLElement>('button.main:not(:disabled)') ?? panel.querySelector<HTMLElement>('button:not(:disabled)')
       this.focusSafe(target)
     }
   }
@@ -505,6 +472,35 @@ export class UI {
     this.fsHelpOpen = false
     show('fs-help', false)
     this.focusSafe(this.lastFocus)
+  }
+
+  /** Opens a modal confirmation dialog focused on Cancel so accidental taps or Enter presses stay safe. */
+  confirm(opts: ConfirmOptions) {
+    if (!this.confirmOpen) this.confirmReturnFocus = document.activeElement as HTMLElement
+    this.confirmOpen = true
+    this.confirmAction = opts.onConfirm
+    text('confirm-title', opts.title)
+    text('confirm-message', opts.message)
+    text('confirm-cancel', opts.cancelLabel ?? 'Cancel')
+    const ok = el('confirm-ok')
+    ok.textContent = opts.okLabel
+    const danger = opts.danger !== false
+    ok.classList.toggle('danger', danger)
+    ok.classList.toggle('main', !danger)
+    show('confirm-modal', true)
+    this.focusSafe(el('confirm-cancel'))
+  }
+
+  closeConfirm(run = false) {
+    if (!this.confirmOpen) return
+    const action = run ? this.confirmAction : null
+    const prevFocus = this.confirmReturnFocus
+    this.confirmOpen = false
+    this.confirmAction = null
+    this.confirmReturnFocus = null
+    show('confirm-modal', false)
+    if (action) action()
+    else this.focusSafe(prevFocus)
   }
 
   openControls(fromSettings = false) {
@@ -536,8 +532,9 @@ export class UI {
   setLayoutEditing(editing: boolean) {
     this.editingLayout = editing
     this.setMusicListOpen(false)
+    show('confirm-modal', !editing && this.confirmOpen)
     show('controls-modal', !editing && this.controlsOpen)
-    for (const s of ['menu', 'choose', 'tracks', 'multi-screen', 'lobby', 'pause', 'results'] as const) show(s, !editing && s === this.screen)
+    for (const s of ['menu', 'lobby', 'pause', 'results'] as const) show(s, !editing && s === this.screen)
     show('hud', !editing && (this.screen === 'drive' || this.screen === 'pause'))
     this.syncMusicVisibility()
   }
@@ -555,8 +552,8 @@ export class UI {
 
   private syncMusicVisibility() {
     const pill = el('music-pill')
-    const inMenu = this.screen === 'menu' || this.screen === 'choose' || this.screen === 'tracks' || this.screen === 'multi-screen' || this.screen === 'lobby'
-    const menuTop = this.screen === 'menu' || this.screen === 'choose' || this.screen === 'tracks'
+    const inMenu = this.screen === 'menu' || this.screen === 'lobby'
+    const menuTop = this.screen === 'menu'
     const visible = this.hasMusic && !this.editingLayout && (inMenu || this.screen === 'drive')
     pill.hidden = !visible
     pill.classList.toggle('in-menu', inMenu)
@@ -706,64 +703,116 @@ export class UI {
     }
     this.renderTiltStatus()
   }
-  private markCat() {
-    for (const b of document.querySelectorAll<HTMLElement>('[data-cat]')) b.setAttribute('aria-pressed', String(b.dataset.cat === this.settings.cat))
+  showRoomRecords(r: Records, trackId: string) {
+    if (trackId === 'random') {
+      text('lobby-records', 'Random track — best times are kept per track')
+      return
+    }
+    const t = this.tracks.find(item => item.id === trackId) ?? this.track
+    const dist = `${t.place}, ${Math.round(t.length / TOY)} m`
+    const rec = r.bestLap > 0
+      ? `Best lap ${clock(r.bestLap)} · Best race ${r.bestRace > 0 ? clock(r.bestRace) : '-'}`
+      : 'No best lap yet'
+    text('lobby-records', `${dist} · ${rec}`)
   }
 
-  showRecords(r: Records, randomTrack = false) {
-    if (randomTrack) { text('records', 'Random track — best times saved per track'); return }
-    text('records', r.bestLap > 0 ? `Best lap ${clock(r.bestLap)}   Best race ${r.bestRace > 0 ? clock(r.bestRace) : '-'}` : 'No best lap yet')
-  }
-
-  setMultiStatus(message: string, busy = false) {
-    const box = el('multi-status')
+  setJoinStatus(message: string, busy = false) {
+    const box = el('join-status')
     box.hidden = !message
     box.textContent = message
-    el<HTMLButtonElement>('host-room').disabled = busy
     el<HTMLButtonElement>('join-room').disabled = busy
+    el<HTMLInputElement>('join-code').disabled = busy
   }
 
   setJoinCode(code: string) { el<HTMLInputElement>('join-code').value = code }
 
   setLobbyCopyText(label: string) { text('copy-link', label) }
 
-  setLobbyBrokerNote(note: string) {
-    this.lobbyBrokerNote = note
-    text('lobby-status', note || this.lastLobbySummary)
+  setBrokerStatus(status: BrokerStatus) {
+    this.brokerStatus = status
+    this.renderBrokerStatus()
+  }
+
+  private renderBrokerStatus() {
+    const pill = el('lobby-broker')
+    const retry = el<HTMLButtonElement>('lobby-retry')
+    const copy = el<HTMLButtonElement>('copy-link')
+    if (!this.lobbyIsHost) {
+      pill.hidden = true
+      retry.hidden = true
+      copy.disabled = false
+      copy.title = ''
+      return
+    }
+    pill.hidden = false
+    pill.className = `broker-pill ${this.brokerStatus}`
+    if (this.brokerStatus === 'open') pill.textContent = 'Online'
+    else if (this.brokerStatus === 'connecting') pill.textContent = 'Connecting…'
+    else if (this.brokerStatus === 'reconnecting') pill.textContent = 'Reconnecting…'
+    else pill.textContent = 'Offline'
+    retry.hidden = this.brokerStatus !== 'offline'
+    copy.disabled = this.brokerStatus === 'offline'
+    copy.title = this.brokerStatus === 'offline' ? 'Room is offline — retry to share invite link' : ''
   }
 
   showLobby(lobby: LobbyState, myId: string, isHost: boolean) {
+    this.lobbyIsHost = isHost
+    this.renderBrokerStatus()
     text('lobby-code', lobby.roomCode)
     const readyCount = lobby.players.filter(p => p.ready).length
-    this.lastLobbySummary = lobby.phase === 'loading' ? 'Loading track for everyone…' : `${lobby.players.length} / 6 cats · ${readyCount} ready`
-    text('lobby-status', this.lobbyBrokerNote || this.lastLobbySummary)
+    const summary = lobby.phase === 'loading'
+      ? 'Loading track…'
+      : lobby.players.length > 1
+        ? `${lobby.players.length} / ${lobby.maxPlayers} players · ${readyCount} ready`
+        : `${lobby.players.length} / ${lobby.maxPlayers} players`
+    text('lobby-status', summary)
+
+    show('lobby-join-bar', isHost && lobby.phase === 'lobby')
 
     const list = el('lobby-players')
     list.replaceChildren()
-    for (const p of lobby.players) {
-      const look = this.cats.find(c => c.id === p.cat) ?? this.cats[0]
+    for (let slot = 0; slot < lobby.maxPlayers; slot++) {
+      const p = lobby.players[slot]
       const li = document.createElement('li')
-      const dot = document.createElement('i')
-      dot.style.background = look.mapColor
-      const label = document.createElement('b')
-      const tags = [p.host ? 'host' : '', p.id === myId ? 'you' : ''].filter(Boolean).join(', ')
-      label.textContent = `${p.name} — ${look.name}${tags ? ` (${tags})` : ''}`
-      const state = document.createElement('span')
-      state.textContent = !p.connected ? 'reconnecting…' : p.host ? 'host' : p.ready ? 'ready' : 'waiting'
-      if (p.ready && p.connected) state.className = 'ready'
-      const right = document.createElement('div')
-      right.className = 'player-right'
-      right.append(state)
-      if (isHost && lobby.phase === 'lobby' && !p.host && !p.ready) {
-        const kick = document.createElement('button')
-        kick.type = 'button'
-        kick.className = 'kick-btn'
-        kick.textContent = 'Kick'
-        kick.setAttribute('aria-label', `Kick ${p.name}`)
-        kick.addEventListener('click', () => this.act.lobbyKick(p.id))
-        right.append(kick)
+      if (p) {
+        const look = this.cats.find(c => c.id === p.cat) ?? this.cats[0]
+        const dot = document.createElement('i')
+        dot.style.background = look.mapColor
+        const label = document.createElement('b')
+        const tags = [p.host ? 'host' : '', p.id === myId ? 'you' : ''].filter(Boolean).join(', ')
+        label.textContent = `${p.name} — ${look.name}${tags ? ` (${tags})` : ''}`
+        const state = document.createElement('span')
+        state.textContent = !p.connected ? 'reconnecting…' : p.host ? 'host' : p.ready ? 'ready' : 'waiting'
+        if (p.ready && p.connected) state.className = 'ready'
+        const right = document.createElement('div')
+        right.className = 'player-right'
+        right.append(state)
+        if (isHost && lobby.phase === 'lobby' && !p.host && !p.ready) {
+          const kick = document.createElement('button')
+          kick.type = 'button'
+          kick.className = 'kick-btn'
+          kick.textContent = 'Kick'
+          kick.setAttribute('aria-label', `Kick ${p.name}`)
+          kick.addEventListener('click', () => this.act.lobbyKick(p.id))
+          right.append(kick)
+        }
+        li.append(dot, label, right)
+      } else {
+        li.className = 'slot-empty'
+        const dot = document.createElement('i')
+        dot.className = 'dot-empty'
+        const label = document.createElement('b')
+        label.textContent = 'Empty'
+        const right = document.createElement('div')
+        right.className = 'player-right'
+        if (lobby.bots !== 'none') {
+          const tag = document.createElement('span')
+          tag.className = 'bot-fill'
+          tag.textContent = `Bot · ${BOT_LABELS[lobby.bots]}`
+          right.append(tag)
+        }
+        li.append(dot, label, right)
       }
-      li.append(dot, label, right)
       list.append(li)
     }
 
@@ -783,14 +832,38 @@ export class UI {
     show('lobby-host-opts', isHost)
     show('lobby-guest-opts', !isHost)
     if (isHost) {
-      el<HTMLSelectElement>('lobby-track').value = lobby.trackId
-      el<HTMLSelectElement>('lobby-rivals').value = lobby.rivals
-      el<HTMLSelectElement>('lobby-rival-count').value = String(lobby.rivalCount)
+      const locked = lobby.phase !== 'lobby'
+      const trackSel = el<HTMLSelectElement>('lobby-track')
+      const maxSel = el<HTMLSelectElement>('lobby-max-players')
+      const botSel = el<HTMLSelectElement>('lobby-bots')
+      const autoResetEl = el<HTMLInputElement>('lobby-auto-reset')
+      trackSel.value = lobby.trackId
+      trackSel.disabled = locked
+      for (const opt of maxSel.options) opt.disabled = Number(opt.value) < lobby.players.length
+      maxSel.value = String(lobby.maxPlayers)
+      maxSel.disabled = locked
+      botSel.value = lobby.bots
+      botSel.disabled = locked
+      autoResetEl.checked = lobby.autoReset
+      autoResetEl.disabled = locked
+      text('lobby-auto-reset-state', lobby.autoReset ? 'On' : 'Off')
     } else {
       const tName = lobby.trackId === 'random' ? 'Random' : (this.tracks.find(t => t.id === lobby.trackId)?.name ?? lobby.trackId)
-      const bots = lobby.rivals === 'none' || lobby.rivalCount === 0 ? 'no AI rivals' : `up to ${lobby.rivalCount} ${lobby.rivals} AI rivals`
-      text('lobby-guest-opts', `Track: ${tName} · ${bots}`)
+      const botText = BOT_LABELS[lobby.bots]
+      text('lobby-guest-opts', `Track: ${tName} · Players: ${lobby.players.length}/${lobby.maxPlayers} · Bot: ${botText} · Auto reset: ${lobby.autoReset ? 'On' : 'Off'}`)
     }
+
+    const emptySlots = Math.max(0, lobby.maxPlayers - lobby.players.length)
+    const hints: string[] = []
+    if (emptySlots > 0) {
+      if (lobby.bots !== 'none') hints.push(`${emptySlots} empty ${emptySlots === 1 ? 'slot' : 'slots'} will fill with ${lobby.bots} bots on start.`)
+      else hints.push(lobby.players.length === 1 ? 'Empty slots stay open — press Start to race solo.' : 'Empty slots stay open on start.')
+    }
+    if (!lobby.autoReset) {
+      hints.push(isTouchDevice() ? 'Auto reset off — drive around freely; tap ↺ to reset.' : 'Auto reset off — drive around freely; press R to reset.')
+    }
+    text('lobby-note', hints.join(' '))
+    show('lobby-note', hints.length > 0)
 
     const goBtn = el<HTMLButtonElement>('lobby-go')
     if (isHost) {
@@ -798,7 +871,7 @@ export class UI {
       goBtn.textContent = lobby.phase === 'loading' ? 'Starting…' : 'Start race'
       goBtn.disabled = lobby.phase !== 'lobby' || waiting > 0
       goBtn.title = waiting > 0 ? 'Waiting for all players to be ready' : ''
-      text('lobby-leave', 'Close room')
+      text('lobby-leave', lobby.players.length > 1 ? 'Close room' : 'Main menu')
     } else {
       goBtn.textContent = me?.ready ? 'Not ready' : 'Ready'
       goBtn.disabled = lobby.phase !== 'lobby'
@@ -807,11 +880,12 @@ export class UI {
     }
   }
 
-  setPauseOnline(online: boolean) {
-    text('pause-title', online ? 'Online race' : 'Paused')
-    show('pause-note', online)
-    show('restart', !online)
-    text('to-menu', online ? 'Leave room' : 'Main menu')
+  setPauseMode(multiHuman: boolean, isHost: boolean) {
+    text('pause-title', multiHuman ? 'Online race' : 'Paused')
+    show('pause-note', multiHuman)
+    show('restart', !multiHuman)
+    show('pause-room', !multiHuman)
+    text('to-menu', multiHuman ? (isHost ? 'Close room' : 'Leave room') : 'Main menu')
   }
 
   private lookById(catId: string) { return this.cats.find(c => c.id === catId) ?? this.cats[0] }
@@ -852,24 +926,32 @@ export class UI {
     }
     const countEl = el('count')
     const startCount = racing && state.countdown > 0
-    const resetting = racing && state.countdown <= 0 && !me.finished && me.autoReset > 0
+    const activeRace = racing && state.countdown <= 0 && !me.finished
+    const resetting = activeRace && me.autoReset > 0
     const resetSec = resetting ? Math.ceil(me.autoReset - 1e-9) : 0
     countEl.classList.toggle('reset', resetting)
     text('count', startCount ? String(Math.ceil(state.countdown - 1e-9)) : resetting ? String(resetSec) : '')
-    const resetNote = me.wrongWay
-      ? `Wrong way! Resetting in ${resetSec}…`
-      : me.missed
-        ? `Missed a checkpoint! Resetting in ${resetSec}…`
-        : `Off track! Resetting in ${resetSec}…`
-    const missedText = touchActive ? 'You missed a checkpoint: tap ↺' : 'You missed a checkpoint: press R'
-    text('note', resetting ? resetNote : me.wrongWay && racing ? 'Wrong way!' : racing && state.countdown <= 0 && me.offTrack && !me.finished ? 'Follow the white dot on the map' : racing && me.missed ? missedText : note)
+    const resetHint = touchActive ? 'Tap ↺ to reset' : 'Press R to reset'
+    let alertNote = ''
+    if (resetting) {
+      alertNote = me.wrongWay
+        ? `Wrong way! Resetting in ${resetSec}…`
+        : me.missed
+          ? `Missed a checkpoint! Resetting in ${resetSec}…`
+          : `Off track! Resetting in ${resetSec}…`
+    } else if (activeRace) {
+      if (me.wrongWay) alertNote = `Wrong way! ${resetHint}`
+      else if (me.missed) alertNote = `Missed a checkpoint! ${resetHint}`
+      else if (me.offTrack) alertNote = `Off track! ${resetHint}`
+    }
+    text('note', alertNote || note)
   }
 
   results(race: Race, me: Racer, records: Records, record: boolean) {
     const alone = race.racers.length === 1
     for (const e of document.querySelectorAll<HTMLElement>('.solo-only')) e.hidden = false
     show('again', true)
-    show('results-lobby', false)
+    show('results-lobby', true)
     text('results-menu', 'Main menu')
     text('results-title', alone ? 'Finished!' : me.place === 1 ? 'You won!' : `${PLACES[me.place]} place`)
     text('results-note', record ? 'New best race!' : 'Well driven')
@@ -901,7 +983,7 @@ export class UI {
     show('results-lobby', isHost)
     text('results-menu', isHost ? 'Close room' : 'Leave room')
     text('results-title', mine.place === 1 ? 'You won!' : `${PLACES[mine.place] ?? `${mine.place}th`} place`)
-    text('results-note', isHost ? 'Start another race or head back to the lobby' : 'Waiting for host…')
+    text('results-note', isHost ? 'Start another race or head back to the room' : 'Waiting for host…')
     text('your-time', mine.finished ? clock(mine.finishTime) : 'DNF')
     text('fastest-lap', mine.bestLap > 0 ? clock(mine.bestLap) : '-')
 

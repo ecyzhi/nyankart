@@ -39,6 +39,8 @@ export interface Race {
   /** 'free' is driving around without laps. */
   mode: 'race' | 'free'
   level: RivalLevel
+  /** Whether lost/off-track/wrong-way human drivers are automatically reset after 3 seconds. */
+  autoReset: boolean
   /** Seconds to "Go!". */
   countdown: number
   racers: Racer[]
@@ -66,9 +68,9 @@ function random(race: Race, low: number, high: number) {
 const kartAt = (p: Place, tuning: KartTuning) => createKart(p.x, p.z, p.heading, tuning)
 
 /** Racer 0 starts at the back of the grid by default; entries may pass explicit grid slots for multiplayer. */
-export function createRace(course: Course, entries: Entry[], mode: Race['mode'], level: RivalLevel, seed: number): Race {
+export function createRace(course: Course, entries: Entry[], mode: Race['mode'], level: RivalLevel, seed: number, autoReset = true): Race {
   const { track, tuning } = course
-  const race: Race = { mode, level, countdown: mode === 'race' ? 3 : 0, racers: [], seed: (Math.abs(Math.trunc(seed)) % 2147483646) + 1 }
+  const race: Race = { mode, level, autoReset, countdown: mode === 'race' ? 3 : 0, racers: [], seed: (Math.abs(Math.trunc(seed)) % 2147483646) + 1 }
   race.racers = entries.map((e, i) => {
     const slot = e.slot ?? (i + entries.length - 1) % entries.length
     const place = entries.length === 1 ? startPlace(track) : gridPlace(track, slot)
@@ -110,7 +112,7 @@ export function stepRace(race: Race, inputs: (KartInput | undefined)[], course: 
     follow(r, course)
     if (going && race.mode === 'race' && !r.finished) count(r, i, course, events)
     if (r.kart.y < -5) putBack(race, i, course)
-    if (going && race.mode === 'race' && !r.bot && !r.finished) {
+    if (going && race.mode === 'race' && race.autoReset && !r.bot && !r.finished) {
       if (r.missed || r.offTrack || r.wrongWayTime > 0.8) {
         r.autoReset = r.autoReset > 0 ? Math.max(0, r.autoReset - STEP) : AUTO_RESET_TIME
         if (r.autoReset <= 1e-9) {

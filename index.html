@@ -85,72 +85,21 @@
         </button>
       </div>
       <div class="list menu-list">
-        <button type="button" id="race" class="main">Race - 3 laps</button>
-        <button type="button" id="roam">Drive around freely</button>
-        <button type="button" id="multi">Play with friends</button>
-        <button type="button" id="cat">Choose your cat</button>
-        <button type="button" id="track">Track: <span id="track-name"></span></button>
-        <div class="row">
-          <button type="button" data-open="controls">Controls</button>
-          <button type="button" data-open="settings">Settings</button>
-        </div>
+        <button type="button" id="play" class="main">Play</button>
+        <button type="button" data-open="settings">Settings</button>
       </div>
-      <p id="records"></p>
     </main>
-
-    <section id="choose" class="side" aria-labelledby="choose-title" hidden>
-      <div class="side-head">
-        <div>
-          <h2 id="choose-title">Choose your cat</h2>
-          <p>They all drive the same. Up to five others race against you.</p>
-        </div>
-        <button type="button" id="chosen" class="main">Done</button>
-      </div>
-      <div id="cards"></div>
-    </section>
-
-    <section id="tracks" class="side" aria-labelledby="tracks-title" hidden>
-      <div class="side-head">
-        <div>
-          <h2 id="tracks-title">Choose a track</h2>
-          <p>Best times are kept for each one.</p>
-        </div>
-        <button type="button" id="track-chosen" class="main">Done</button>
-      </div>
-      <div id="track-cards"></div>
-    </section>
-
-    <section id="multi-screen" class="side" aria-labelledby="multi-title" hidden>
-      <div class="side-head">
-        <div>
-          <h2 id="multi-title">Play with friends</h2>
-          <p>Race up to six cats directly browser-to-browser with an invite link.</p>
-        </div>
-        <button type="button" id="multi-back">Back</button>
-      </div>
-      <div class="multi-box">
-        <div class="list multi-col">
-          <label class="field">Your name <input id="player-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
-          <button type="button" id="host-room" class="main">Host a room</button>
-        </div>
-        <div class="list multi-col">
-          <label class="field">Have a room code?
-            <div class="join-row">
-              <input id="join-code" type="text" maxlength="8" placeholder="Room code" autocomplete="off" spellcheck="false" />
-              <button type="button" id="join-room">Join</button>
-            </div>
-          </label>
-          <p id="multi-status" class="status" role="status" hidden></p>
-        </div>
-      </div>
-    </section>
 
     <section id="lobby" class="side" aria-labelledby="lobby-title" hidden>
       <div class="side-head lobby-head">
-        <h2 id="lobby-title">Room <span id="lobby-code"></span></h2>
+        <div class="lobby-title-wrap">
+          <h2 id="lobby-title">Room <span id="lobby-code"></span></h2>
+          <span id="lobby-broker" class="broker-pill" hidden></span>
+          <button type="button" id="lobby-retry" class="broker-retry" hidden>Retry</button>
+        </div>
         <div class="lobby-actions">
           <button type="button" id="lobby-go" class="main">Start race</button>
-          <button type="button" id="lobby-leave">Leave room</button>
+          <button type="button" id="lobby-leave">Main menu</button>
         </div>
       </div>
       <div class="lobby-grid">
@@ -161,6 +110,13 @@
             <button type="button" data-fullscreen hidden>Full screen</button>
             <span id="lobby-status" role="status"></span>
           </div>
+          <div id="lobby-join-bar" class="lobby-join-wrap">
+            <div class="join-row">
+              <input id="join-code" type="text" maxlength="8" placeholder="Join by room code" autocomplete="off" spellcheck="false" aria-label="Join by room code" />
+              <button type="button" id="join-room">Join</button>
+            </div>
+            <p id="join-status" class="status" role="status" hidden></p>
+          </div>
           <label class="lobby-name">Your name <input id="lobby-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
           <ol id="lobby-players"></ol>
         </div>
@@ -169,10 +125,38 @@
           <div id="lobby-cats"></div>
           <div id="lobby-host-opts" class="lobby-opts">
             <label>Track <select id="lobby-track"></select></label>
-            <label>Rivals <select id="lobby-rivals"><option value="none">None</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
-            <label>Fill grid <select id="lobby-rival-count"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>
+            <label>Players
+              <select id="lobby-max-players">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6" selected>6</option>
+              </select>
+            </label>
+            <label>Bot
+              <select id="lobby-bots">
+                <option value="none" selected>None</option>
+                <option value="easy">Easy</option>
+                <option value="normal">Normal</option>
+                <option value="hard">Hard</option>
+              </select>
+            </label>
+            <label class="lobby-toggle-field">
+              <span>Auto reset</span>
+              <span class="toggle-row">
+                <span class="switch">
+                  <input id="lobby-auto-reset" type="checkbox" checked />
+                  <span class="switch-track" aria-hidden="true"></span>
+                </span>
+                <span id="lobby-auto-reset-state" class="toggle-state">On</span>
+              </span>
+            </label>
           </div>
           <p id="lobby-guest-opts" class="lobby-summary" hidden></p>
+          <p id="lobby-note" class="lobby-hint"></p>
+          <p id="lobby-records" class="lobby-records"></p>
         </div>
       </div>
     </section>
@@ -205,8 +189,8 @@
         <div class="pause-grid">
           <button type="button" id="resume" class="main">Keep driving</button>
           <button type="button" id="restart">Start again</button>
-          <button type="button" data-open="controls">Controls</button>
           <button type="button" data-open="settings">Settings</button>
+          <button type="button" id="pause-room" hidden>Back to room</button>
           <button type="button" id="pause-fullscreen" data-fullscreen hidden>Full screen</button>
           <button type="button" id="to-menu">Main menu</button>
         </div>
@@ -230,7 +214,7 @@
             </dl>
             <div class="list results-actions">
               <button type="button" id="again" class="main">Race again</button>
-              <button type="button" id="results-lobby" hidden>Back to lobby</button>
+              <button type="button" id="results-lobby" hidden>Back to room</button>
               <button type="button" id="results-menu">Main menu</button>
             </div>
           </div>
@@ -297,24 +281,19 @@
             <h3>Controls</h3>
             <div class="settings-group">
               <label>Touch HUD <select name="touchMode"><option value="auto">Auto (phones &amp; tablets)</option><option value="on">Always on</option><option value="off">Off</option></select></label>
-              <div class="settings-action"><button type="button" id="settings-controls">Control scheme &amp; layout…</button></div>
-            </div>
-            <h3>Race</h3>
-            <div class="settings-group">
-              <label>Rivals <select name="rivals"><option value="none">None</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
-              <label>Number of rivals <select name="rivalCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-            </div>
-            <p class="settings-note">If the game stutters, try a lower quality first. A new choice of rivals counts from the next race.</p>
-          </div>
-          <div class="settings-col">
-            <h3>Picture</h3>
-            <div class="settings-group">
-              <label>Quality <select name="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-              <label>View width <input name="viewWidth" type="range" min="0" max="100" step="5" /><output></output></label>
-              <label>Camera speed <input name="cameraSpeed" type="range" min="0" max="100" step="5" /><output></output></label>
               <label>Key hints <input name="hints" type="checkbox" /></label>
-              <label>Diagnostic bar (F3) <input name="diagnostics" type="checkbox" /></label>
-              <label>Diagnostic position <select name="diagnosticsPos"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
+              <div class="settings-action"><button type="button" id="settings-controls">Control scheme &amp; layout…</button></div>
+              <div class="key-guide" aria-label="Keyboard controls">
+                <span><b>W S</b> Drive</span>
+                <span><b>A D</b> Steer</span>
+                <span><b>Space</b> Drift</span>
+                <span><b>R</b> Reset</span>
+                <span><b>Q E</b> Look</span>
+                <span><b>C</b> See cat</span>
+                <span><b>M</b> Sound</span>
+                <span><b>N</b> Next song</span>
+                <span><b>Esc</b> Pause</span>
+              </div>
             </div>
             <h3>Sound</h3>
             <div class="settings-group">
@@ -323,6 +302,17 @@
               <label>Engine <input name="engine" type="range" min="0" max="100" step="5" /><output></output></label>
               <label>Tyres and menus <input name="effects" type="range" min="0" max="100" step="5" /><output></output></label>
             </div>
+          </div>
+          <div class="settings-col">
+            <h3>Picture</h3>
+            <div class="settings-group">
+              <label>Quality <select name="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+              <label>View width <input name="viewWidth" type="range" min="0" max="100" step="5" /><output></output></label>
+              <label>Camera speed <input name="cameraSpeed" type="range" min="0" max="100" step="5" /><output></output></label>
+              <label>Diagnostic bar (F3) <input name="diagnostics" type="checkbox" /></label>
+              <label>Diagnostic position <select name="diagnosticsPos"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
+            </div>
+            <p class="settings-note">If the game stutters, try a lower quality first.</p>
           </div>
         </div>
       </div>
@@ -362,6 +352,17 @@
         <div class="list rotate-actions">
           <button type="button" id="rotate-lock" class="main" hidden>Switch to landscape</button>
           <button type="button" id="rotate-menu">Back to menu</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="confirm-modal" class="over" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" hidden>
+      <div class="panel confirm-panel">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-message"></p>
+        <div class="confirm-actions">
+          <button type="button" id="confirm-cancel">Cancel</button>
+          <button type="button" id="confirm-ok" class="danger">Confirm</button>
         </div>
       </div>
     </section>

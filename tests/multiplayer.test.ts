@@ -69,7 +69,7 @@ test('binary protocol round-trips redundant inputs and snapshots accurately', ()
 
 test('lobby enforces unique cat picks and rejects a seventh player', () => {
   const net = new LoopbackNetwork('CATS01', 11)
-  const host = new RaceHost(net.host, cats, 'Alice', 'grey', 'living', 'normal', 2)
+  const host = new RaceHost(net.host, cats, 'Alice', 'grey', { trackId: 'living', maxPlayers: 6, bots: 'normal' })
   const guests: RaceGuest[] = []
   let rejected = ''
 
@@ -96,7 +96,7 @@ test('lobby enforces unique cat picks and rejects a seventh player', () => {
 
 test('players can change their name in the lobby before pressing ready', () => {
   const net = new LoopbackNetwork('NAME01', 21)
-  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living' })
   const guest = new RaceGuest(net.connect('g1', { latencyMs: 10, jitterMs: 0, lossRate: 0 }), 'Cat 2', 'ginger', 'tok-name')
   net.flush(100)
 
@@ -125,7 +125,7 @@ test('players can change their name in the lobby before pressing ready', () => {
 
 test('host cannot start until everyone is ready and can kick unready players', () => {
   const net = new LoopbackNetwork('KICK01', 41)
-  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living' })
   let kickedMsg = ''
   const g1 = new RaceGuest(net.connect('g1', { latencyMs: 10, jitterMs: 0, lossRate: 0 }), 'ReadyCat', 'ginger', 'tok-1')
   const g2 = new RaceGuest(net.connect('g2', { latencyMs: 10, jitterMs: 0, lossRate: 0 }), 'AfkCat', 'ragdoll', 'tok-2', {
@@ -161,7 +161,7 @@ test('host cannot start until everyone is ready and can kick unready players', (
 test('prediction, reconciliation, and interpolation stay synced under 120 ms RTT and 5% packet loss', () => {
   const net = new LoopbackNetwork('SYNC01', 77)
   let started = false
-  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'normal', 2, {
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living', maxPlayers: 4, bots: 'normal' }, {
     onStart: () => { started = true },
   })
   const guestEvents: RaceEvent[] = []
@@ -233,7 +233,7 @@ test('prediction, reconciliation, and interpolation stay synced under 120 ms RTT
 
 test('networked reset teleports kart back to last checkpoint and snaps guest camera', () => {
   const net = new LoopbackNetwork('RST01', 99)
-  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living' })
   let resetEvent = false
   const guest = new RaceGuest(net.connect('g1', { latencyMs: 25, jitterMs: 5, lossRate: 0 }), 'Friend', 'ragdoll', 'tok-r', {
     onLoad: id => guest.notifyLoaded(id, course),
@@ -275,7 +275,7 @@ test('networked reset teleports kart back to last checkpoint and snaps guest cam
 
 test('mid-race disconnect hands kart to a bot and matching token reclaims control', () => {
   const net = new LoopbackNetwork('DROP01', 123)
-  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living' })
   const guest = new RaceGuest(net.connect('g1', { latencyMs: 20, jitterMs: 0, lossRate: 0 }), 'Friend', 'tuxedo', 'rejoin-secret', {
     onLoad: id => guest.notifyLoaded(id, course),
   })
@@ -320,7 +320,7 @@ test('DNF timer finishes a multi-human race cleanly after the leader crosses', (
   const net = new LoopbackNetwork('DNF01', 303)
   let hostStandings: Standing[] | null = null
   let guestStandings: Standing[] | null = null
-  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0, {
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living' }, {
     onResults: s => { hostStandings = s },
   })
   const guest = new RaceGuest(net.connect('g1', { latencyMs: 15, jitterMs: 0, lossRate: 0 }), 'Friend', 'snow', 'tok-dnf', {
@@ -362,7 +362,7 @@ test('DNF timer finishes a multi-human race cleanly after the leader crosses', (
 
 test('guest predicts kart-to-kart bumps instead of phasing through a parked kart', () => {
   const net = new LoopbackNetwork('BUMP01', 55)
-  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'living', 'none', 0)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living' })
   let bumpedOnHost = false
   const guest = new RaceGuest(net.connect('g1', { latencyMs: 45, jitterMs: 5, lossRate: 0 }), 'Friend', 'ginger', 'tok-b', {
     onLoad: id => guest.notifyLoaded(id, course),
@@ -414,7 +414,7 @@ test('multiplayer Random track rolls a concrete shared track and avoids immediat
   const pool = ['living', 'night', 'kitchen', 'playroom']
   const hostLoaded: string[] = []
   const guestLoaded: string[] = []
-  const host = new RaceHost(net.host, cats, 'Host', 'grey', 'random', 'none', 0, {
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'random' }, {
     trackIds: pool,
     onLoad: trackId => { hostLoaded.push(trackId); host.setHostCourse(course) },
   })
@@ -475,4 +475,139 @@ test('describeConnectTimeout distinguishes broker, unanswered host, and NAT/fire
   assert.match(describeConnectTimeout('WH647P', 'offer', false), /did not answer/i)
   assert.match(describeConnectTimeout('WH647P', 'ice', false), /TURN relay/i)
   assert.doesNotMatch(describeConnectTimeout('WH647P', 'ice', true), /TURN relay/i)
+})
+
+test('room maxPlayers clamps to current players, gates joins, and controls empty-slot bot fill', () => {
+  const net = new LoopbackNetwork('SLOTS1', 61)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living' })
+
+  // Defaults: 6 slots, bots None, autoReset On.
+  assert.equal(host.lobby.maxPlayers, 6)
+  assert.equal(host.lobby.bots, 'none')
+  assert.equal(host.lobby.autoReset, true)
+
+  // Two guests join -> 3 players total. Lowering maxPlayers below 3 is prevented.
+  const g1 = new RaceGuest(net.connect('g1', { latencyMs: 5, jitterMs: 0, lossRate: 0 }), 'P2', 'ginger', 't1', {
+    onLoad: id => g1.notifyLoaded(id, course),
+  })
+  const g2 = new RaceGuest(net.connect('g2', { latencyMs: 5, jitterMs: 0, lossRate: 0 }), 'P3', 'snow', 't2', {
+    onLoad: id => g2.notifyLoaded(id, course),
+  })
+  net.flush(50)
+  assert.equal(host.lobby.players.length, 3)
+
+  assert.equal(host.setMaxPlayers(2), false, 'cannot lower maxPlayers below current player count')
+  assert.equal(host.lobby.maxPlayers, 3)
+
+  // At 3/3 slots, a fourth player is rejected.
+  let fullMsg = ''
+  const g3 = new RaceGuest(net.connect('g3', { latencyMs: 5, jitterMs: 0, lossRate: 0 }), 'P4', 'calico', 't3', {
+    onError: msg => { fullMsg = msg },
+  })
+  net.flush(100)
+  assert.match(fullMsg, /full/i)
+  assert.equal(host.lobby.players.length, 3)
+  void g3
+
+  // Raise maxPlayers to 5 -> 2 empty slots. With Bot = None, starting runs with only the 3 current players.
+  assert.equal(host.setMaxPlayers(5), true)
+  g1.setReady(true)
+  g2.setReady(true)
+  net.flush(150)
+
+  host.beginLoad(11)
+  host.setHostCourse(course)
+  net.flush(200)
+  assert.equal(host.currentRace!.racers.length, 3, 'Bot=None starts with only current players even with empty slots')
+  assert.ok(host.currentRace!.racers.every(r => r.human))
+
+  // Return to room, choose Bot = Hard -> starting auto-fills the 2 empty slots with Hard bots (5 racers total).
+  host.returnToLobby()
+  host.setBots('hard')
+  net.flush(250)
+  assert.equal(g1.lobby?.bots, 'hard')
+  g1.setReady(true)
+  g2.setReady(true)
+  net.flush(300)
+
+  host.beginLoad(22)
+  host.setHostCourse(course)
+  net.flush(350)
+  assert.equal(host.currentRace!.racers.length, 5, 'Bot=Hard auto-fills the 2 empty slots')
+  assert.equal(host.currentRace!.level, 'hard')
+  assert.equal(host.currentRace!.racers.filter(r => r.bot).length, 2)
+  assert.equal(host.currentRace!.racers.filter(r => r.human).length, 3)
+  host.close()
+})
+
+test('solo host room can start with empty slots either alone or auto-filled with bots', () => {
+  const net = new LoopbackNetwork('SOLO01', 62)
+  const host = new RaceHost(net.host, cats, 'Solo', 'grey', { trackId: 'living' })
+  assert.equal(host.lobby.maxPlayers, 6)
+  assert.equal(host.lobby.bots, 'none')
+
+  // Bot = None -> 1 racer.
+  host.beginLoad(1)
+  host.setHostCourse(course)
+  assert.equal(host.currentRace!.racers.length, 1)
+
+  // Return to room, set Players = 4, Bot = Easy -> 1 human + 3 Easy bots.
+  host.returnToLobby()
+  host.setMaxPlayers(4)
+  host.setBots('easy')
+  host.beginLoad(2)
+  host.setHostCourse(course)
+  assert.equal(host.currentRace!.racers.length, 4)
+  assert.equal(host.currentRace!.level, 'easy')
+  assert.equal(host.currentRace!.racers.filter(r => !r.human).length, 3)
+  host.close()
+})
+
+test('room autoReset toggle propagates to guests and disables off-track auto-reset while preserving manual reset', () => {
+  const net = new LoopbackNetwork('AUTO01', 63)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living' })
+  const guest = new RaceGuest(net.connect('g1', { latencyMs: 15, jitterMs: 0, lossRate: 0 }), 'Friend', 'tuxedo', 'tok-ar', {
+    onLoad: id => guest.notifyLoaded(id, course),
+  })
+
+  let nowMs = 0
+  const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(100)
+
+  host.setAutoReset(false)
+  advance(100)
+  assert.equal(host.lobby.autoReset, false)
+  assert.equal(guest.lobby?.autoReset, false)
+
+  guest.setReady(true)
+  advance(100)
+  host.beginLoad(33)
+  host.setHostCourse(course)
+  advance(150)
+
+  const live = host.currentRace!
+  assert.equal(live.autoReset, false)
+  live.countdown = 0
+
+  // Place guest off-track and run 4.5 seconds: offTrack flag reaches guest, autoReset stays 0, kart is not reset.
+  const gRacer = live.racers[guest.myIndex]
+  gRacer.kart.z -= 18
+  for (let t = 0; t < 270; t++) {
+    host.stepTick(IDLE)
+    guest.frame(STEP, IDLE, nowMs)
+    advance(STEP * 1000)
+  }
+  const snap = guest.currentSnaps[guest.myIndex]
+  assert.equal(snap.offTrack, true, 'guest HUD receives offTrack alert flag')
+  assert.equal(snap.autoReset, 0, 'no auto-reset countdown when toggle is off')
+  assert.ok(Math.hypot(gRacer.kart.x - gRacer.respawn.x, gRacer.kart.z - gRacer.respawn.z) > 10)
+
+  // Manual reset via guest input still puts them back on track.
+  for (let t = 0; t < 20; t++) {
+    host.stepTick(IDLE)
+    guest.frame(STEP, { gas: 0, steer: 0, drift: false, reset: t === 0 }, nowMs)
+    advance(STEP * 1000)
+  }
+  assert.ok(Math.hypot(gRacer.kart.x - gRacer.respawn.x, gRacer.kart.z - gRacer.respawn.z) < 0.2)
+  host.close()
 })

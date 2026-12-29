@@ -1,12 +1,8 @@
 import { clamp } from '../sim/math.ts'
-import type { RivalLevel } from '../sim/types.ts'
 import { type ControlScheme, type CustomLayout, sanitizeLayout, type TouchConfig, type TouchMode } from './touchLayout.ts'
 
 export interface Settings {
   cat: string; track: string; playerName: string
-  rivals: 'none' | RivalLevel
-  /** How many rivals join, '1' to '5'. */
-  rivalCount: string
   quality: 'low' | 'medium' | 'high'
   /** 0-1 */
   master: number; music: number; engine: number; effects: number; cameraSpeed: number; viewWidth: number
@@ -45,7 +41,7 @@ export function defaultQuality(touch = isTouchDevice()): Settings['quality'] {
 
 export function defaultSettings(touch = isTouchDevice()): Settings {
   return {
-    cat: 'grey', track: 'living', playerName: '', rivals: 'normal', rivalCount: '5',
+    cat: 'grey', track: 'living', playerName: '',
     quality: defaultQuality(touch), master: 1, music: 0.75, engine: 1, effects: 1, cameraSpeed: 0.5, viewWidth: 0.5,
     hints: !touch, diagnostics: false, diagnosticsPos: 'top',
     touchMode: 'auto', controlScheme: 'arrows', autoAccelerate: true,
@@ -67,7 +63,6 @@ export const touchConfigOf = (s: Settings): TouchConfig => ({
 const VALID_TOUCH_MODE = new Set<TouchMode>(['auto', 'on', 'off'])
 const VALID_SCHEME = new Set<ControlScheme>(['arrows', 'wheel', 'tap', 'tilt'])
 const VALID_QUALITY = new Set<Settings['quality']>(['low', 'medium', 'high'])
-const VALID_RIVALS = new Set<Settings['rivals']>(['none', 'easy', 'normal', 'hard'])
 const VALID_DIAGNOSTICS_POS = new Set<Settings['diagnosticsPos']>(['top', 'bottom'])
 
 export function sanitizeSettings(saved: unknown, defaults: Settings = defaultSettings()): Settings {
@@ -79,7 +74,6 @@ export function sanitizeSettings(saved: unknown, defaults: Settings = defaultSet
     if (typeof raw[k] === typeof defaults[k]) (result as unknown as Record<string, unknown>)[k] = raw[k]
   }
   if (!VALID_QUALITY.has(result.quality)) result.quality = defaults.quality
-  if (!VALID_RIVALS.has(result.rivals)) result.rivals = defaults.rivals
   if (!VALID_DIAGNOSTICS_POS.has(result.diagnosticsPos)) result.diagnosticsPos = defaults.diagnosticsPos
   if (!VALID_TOUCH_MODE.has(result.touchMode)) result.touchMode = defaults.touchMode
   if (!VALID_SCHEME.has(result.controlScheme)) result.controlScheme = defaults.controlScheme
