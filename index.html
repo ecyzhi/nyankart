@@ -75,163 +75,227 @@
     </main>
 
     <section id="choose" class="side" aria-labelledby="choose-title" hidden>
-      <h2 id="choose-title">Choose your cat</h2>
-      <p>They all drive the same. Up to five others race against you.</p>
+      <div class="side-head">
+        <div>
+          <h2 id="choose-title">Choose your cat</h2>
+          <p>They all drive the same. Up to five others race against you.</p>
+        </div>
+        <button type="button" id="chosen" class="main">Done</button>
+      </div>
       <div id="cards"></div>
-      <button type="button" id="chosen" class="main">Done</button>
     </section>
 
     <section id="tracks" class="side" aria-labelledby="tracks-title" hidden>
-      <h2 id="tracks-title">Choose a track</h2>
-      <p>Best times are kept for each one.</p>
+      <div class="side-head">
+        <div>
+          <h2 id="tracks-title">Choose a track</h2>
+          <p>Best times are kept for each one.</p>
+        </div>
+        <button type="button" id="track-chosen" class="main">Done</button>
+      </div>
       <div id="track-cards"></div>
-      <button type="button" id="track-chosen" class="main">Done</button>
     </section>
 
     <section id="multi-screen" class="side" aria-labelledby="multi-title" hidden>
-      <h2 id="multi-title">Play with friends</h2>
-      <p>Race up to six cats directly browser-to-browser with an invite link.</p>
-      <div class="multi-box list">
-        <label class="field">Your name <input id="player-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
-        <button type="button" id="host-room" class="main">Host a room</button>
-        <div class="join-row">
-          <input id="join-code" type="text" maxlength="8" placeholder="Room code" autocomplete="off" spellcheck="false" />
-          <button type="button" id="join-room">Join</button>
+      <div class="side-head">
+        <div>
+          <h2 id="multi-title">Play with friends</h2>
+          <p>Race up to six cats directly browser-to-browser with an invite link.</p>
         </div>
-        <p id="multi-status" class="status" role="status" hidden></p>
         <button type="button" id="multi-back">Back</button>
+      </div>
+      <div class="multi-box">
+        <div class="list multi-col">
+          <label class="field">Your name <input id="player-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
+          <button type="button" id="host-room" class="main">Host a room</button>
+        </div>
+        <div class="list multi-col">
+          <label class="field">Have a room code?
+            <div class="join-row">
+              <input id="join-code" type="text" maxlength="8" placeholder="Room code" autocomplete="off" spellcheck="false" />
+              <button type="button" id="join-room">Join</button>
+            </div>
+          </label>
+          <p id="multi-status" class="status" role="status" hidden></p>
+        </div>
       </div>
     </section>
 
     <section id="lobby" class="side" aria-labelledby="lobby-title" hidden>
-      <h2 id="lobby-title">Room <span id="lobby-code"></span></h2>
-      <div class="lobby-bar">
-        <button type="button" id="copy-link">Copy invite link</button>
-        <button type="button" data-fullscreen hidden>Full screen</button>
-        <span id="lobby-status" role="status"></span>
+      <div class="side-head lobby-head">
+        <h2 id="lobby-title">Room <span id="lobby-code"></span></h2>
+        <div class="lobby-actions">
+          <button type="button" id="lobby-go" class="main">Start race</button>
+          <button type="button" id="lobby-leave">Leave room</button>
+        </div>
       </div>
-      <label class="lobby-name">Your name <input id="lobby-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
-      <ol id="lobby-players"></ol>
-      <p class="lobby-label">Pick your cat (each player gets a different one)</p>
-      <div id="lobby-cats"></div>
-      <div id="lobby-host-opts" class="lobby-opts">
-        <label>Track <select id="lobby-track"></select></label>
-        <label>Rivals <select id="lobby-rivals"><option value="none">None</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
-        <label>Fill grid <select id="lobby-rival-count"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>
-      </div>
-      <p id="lobby-guest-opts" class="lobby-summary" hidden></p>
-      <div class="lobby-actions">
-        <button type="button" id="lobby-go" class="main">Start race</button>
-        <button type="button" id="lobby-leave">Leave room</button>
+      <div class="lobby-grid">
+        <div class="lobby-col">
+          <div class="lobby-bar">
+            <button type="button" id="copy-link">Copy invite link</button>
+            <button type="button" data-fullscreen hidden>Full screen</button>
+            <span id="lobby-status" role="status"></span>
+          </div>
+          <label class="lobby-name">Your name <input id="lobby-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
+          <ol id="lobby-players"></ol>
+        </div>
+        <div class="lobby-col">
+          <p class="lobby-label">Pick your cat (each player gets a different one)</p>
+          <div id="lobby-cats"></div>
+          <div id="lobby-host-opts" class="lobby-opts">
+            <label>Track <select id="lobby-track"></select></label>
+            <label>Rivals <select id="lobby-rivals"><option value="none">None</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+            <label>Fill grid <select id="lobby-rival-count"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>
+          </div>
+          <p id="lobby-guest-opts" class="lobby-summary" hidden></p>
+        </div>
       </div>
     </section>
 
     <section id="pause" class="over" aria-labelledby="pause-title" hidden>
-      <div class="panel list">
-        <h2 id="pause-title">Paused</h2>
-        <p id="pause-note" hidden>Online race keeps running while this menu is open.</p>
-        <button type="button" id="resume" class="main">Keep driving</button>
-        <button type="button" id="restart">Start again</button>
-        <div class="row">
+      <div class="panel dialog-shell pause-panel">
+        <div class="pause-head">
+          <h2 id="pause-title">Paused</h2>
+          <p id="pause-note" hidden>Online race keeps running while this menu is open.</p>
+        </div>
+        <div class="pause-grid">
+          <button type="button" id="resume" class="main">Keep driving</button>
+          <button type="button" id="restart">Start again</button>
           <button type="button" data-open="controls">Controls</button>
           <button type="button" data-open="settings">Settings</button>
+          <button type="button" id="pause-fullscreen" data-fullscreen hidden>Full screen</button>
+          <button type="button" id="to-menu">Main menu</button>
         </div>
-        <button type="button" id="pause-fullscreen" data-fullscreen hidden>Full screen</button>
-        <button type="button" id="to-menu">Main menu</button>
       </div>
     </section>
 
     <section id="results" class="over" aria-labelledby="results-title" hidden>
-      <div class="panel list">
-        <h2 id="results-title"></h2>
-        <p id="results-note"></p>
-        <ol id="standings"></ol>
-        <dl id="results-times">
-          <dt>Your time</dt><dd id="your-time"></dd>
-          <dt>Fastest lap</dt><dd id="fastest-lap"></dd>
-          <dt class="solo-only">Best race so far</dt><dd id="best-race" class="solo-only"></dd>
-          <dt class="solo-only">Best lap so far</dt><dd id="best-lap" class="solo-only"></dd>
-        </dl>
-        <button type="button" id="again" class="main">Race again</button>
-        <button type="button" id="results-lobby" hidden>Back to lobby</button>
-        <button type="button" id="results-menu">Main menu</button>
+      <div class="panel dialog-shell results-panel">
+        <div class="results-grid">
+          <div class="results-main">
+            <h2 id="results-title"></h2>
+            <p id="results-note"></p>
+            <ol id="standings"></ol>
+          </div>
+          <div class="results-side">
+            <dl id="results-times">
+              <dt>Your time</dt><dd id="your-time"></dd>
+              <dt>Fastest lap</dt><dd id="fastest-lap"></dd>
+              <dt class="solo-only">Best race so far</dt><dd id="best-race" class="solo-only"></dd>
+              <dt class="solo-only">Best lap so far</dt><dd id="best-lap" class="solo-only"></dd>
+            </dl>
+            <div class="list results-actions">
+              <button type="button" id="again" class="main">Race again</button>
+              <button type="button" id="results-lobby" hidden>Back to lobby</button>
+              <button type="button" id="results-menu">Main menu</button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
     <section id="controls-modal" class="over" aria-labelledby="controls-title" hidden>
-      <div class="panel controls-panel">
-        <div class="controls-head">
+      <div class="panel dialog-shell controls-panel">
+        <div class="dialog-head controls-head">
           <h2 id="controls-title">Touch controls</h2>
-          <button type="button" id="controls-done" class="main">Done</button>
+          <div class="dialog-actions">
+            <button type="button" id="ctrl-reset">Reset</button>
+            <button type="button" id="ctrl-custom">Customize</button>
+            <button type="button" id="controls-done" class="main">Done</button>
+          </div>
         </div>
-        <div id="scheme-cards" class="scheme-cards" role="radiogroup" aria-label="Control scheme"></div>
-        <p id="tilt-status" class="tilt-status" role="status" hidden></p>
-        <div class="controls-bar">
-          <div class="ctrl-sliders">
-            <label class="ctrl-range">
-              <span>Steering sensitivity</span>
-              <input id="ctrl-sensitivity" type="range" min="0" max="100" step="5" />
-              <output id="ctrl-sensitivity-out">50%</output>
-            </label>
-            <label class="ctrl-range">
-              <span>Button opacity</span>
-              <input id="ctrl-opacity" type="range" min="25" max="100" step="5" />
-              <output id="ctrl-opacity-out">85%</output>
-            </label>
+        <div class="dialog-body controls-body">
+          <div class="controls-left">
+            <div id="scheme-cards" class="scheme-cards" role="radiogroup" aria-label="Control scheme"></div>
+            <p id="tilt-status" class="tilt-status" role="status" hidden></p>
           </div>
-          <div class="ctrl-toggles">
-            <label class="ctrl-check"><input id="ctrl-auto-gas" type="checkbox" /><span>Auto-accelerate</span></label>
-            <label class="ctrl-check"><input id="ctrl-flip" type="checkbox" /><span>Flip L/R</span></label>
-            <label class="ctrl-select">
-              <span>Touch HUD</span>
-              <select id="ctrl-touch-mode">
-                <option value="auto">Auto</option>
-                <option value="on">Always on</option>
-                <option value="off">Off</option>
-              </select>
-            </label>
-          </div>
-          <div class="ctrl-actions">
-            <button type="button" id="ctrl-custom" class="main">Customize layout</button>
-            <button type="button" id="ctrl-reset">Reset defaults</button>
+          <div class="controls-bar">
+            <div class="ctrl-sliders">
+              <label class="ctrl-range">
+                <span>Steering sensitivity</span>
+                <input id="ctrl-sensitivity" type="range" min="0" max="100" step="5" />
+                <output id="ctrl-sensitivity-out">50%</output>
+              </label>
+              <label class="ctrl-range">
+                <span>Button opacity</span>
+                <input id="ctrl-opacity" type="range" min="25" max="100" step="5" />
+                <output id="ctrl-opacity-out">85%</output>
+              </label>
+            </div>
+            <div class="ctrl-toggles">
+              <label class="ctrl-check"><input id="ctrl-auto-gas" type="checkbox" /><span>Auto-accelerate</span></label>
+              <label class="ctrl-check"><input id="ctrl-flip" type="checkbox" /><span>Flip L/R</span></label>
+              <label class="ctrl-select">
+                <span>Touch HUD</span>
+                <select id="ctrl-touch-mode">
+                  <option value="auto">Auto</option>
+                  <option value="on">Always on</option>
+                  <option value="off">Off</option>
+                </select>
+              </label>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
     <section id="settings" class="over" aria-labelledby="settings-title" hidden>
-      <div class="panel">
-        <h2 id="settings-title">Settings</h2>
-        <h3>Controls</h3>
-        <label>Touch HUD <select name="touchMode"><option value="auto">Auto (phones &amp; tablets)</option><option value="on">Always on</option><option value="off">Off</option></select></label>
-        <div class="settings-action"><button type="button" id="settings-controls">Control scheme &amp; layout…</button></div>
-        <h3>Race</h3>
-        <label>Rivals <select name="rivals"><option value="none">None</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
-        <label>Number of rivals <select name="rivalCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
-        <h3>Picture</h3>
-        <label>Quality <select name="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-        <label>View width <input name="viewWidth" type="range" min="0" max="100" step="5" /><output></output></label>
-        <label>Camera speed <input name="cameraSpeed" type="range" min="0" max="100" step="5" /><output></output></label>
-        <label>Key hints <input name="hints" type="checkbox" /></label>
-        <label>Diagnostic bar (F3) <input name="diagnostics" type="checkbox" /></label>
-        <h3>Sound</h3>
-        <label>Everything <input name="master" type="range" min="0" max="100" step="5" /><output></output></label>
-        <label>Engine <input name="engine" type="range" min="0" max="100" step="5" /><output></output></label>
-        <label>Tyres and menus <input name="effects" type="range" min="0" max="100" step="5" /><output></output></label>
-        <p>If the game stutters, try a lower quality first. A new choice of rivals counts from the next race.</p>
-        <div class="row"><button type="button" id="settings-reset">Back to default</button><button type="button" id="settings-done" class="main">Done</button></div>
+      <div class="panel dialog-shell settings-panel">
+        <div class="dialog-head">
+          <h2 id="settings-title">Settings</h2>
+          <div class="dialog-actions">
+            <button type="button" id="settings-reset">Back to default</button>
+            <button type="button" id="settings-done" class="main">Done</button>
+          </div>
+        </div>
+        <div class="dialog-body settings-cols">
+          <div class="settings-col">
+            <h3>Controls</h3>
+            <div class="settings-group">
+              <label>Touch HUD <select name="touchMode"><option value="auto">Auto (phones &amp; tablets)</option><option value="on">Always on</option><option value="off">Off</option></select></label>
+              <div class="settings-action"><button type="button" id="settings-controls">Control scheme &amp; layout…</button></div>
+            </div>
+            <h3>Race</h3>
+            <div class="settings-group">
+              <label>Rivals <select name="rivals"><option value="none">None</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+              <label>Number of rivals <select name="rivalCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+            </div>
+            <p class="settings-note">If the game stutters, try a lower quality first. A new choice of rivals counts from the next race.</p>
+          </div>
+          <div class="settings-col">
+            <h3>Picture</h3>
+            <div class="settings-group">
+              <label>Quality <select name="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+              <label>View width <input name="viewWidth" type="range" min="0" max="100" step="5" /><output></output></label>
+              <label>Camera speed <input name="cameraSpeed" type="range" min="0" max="100" step="5" /><output></output></label>
+              <label>Key hints <input name="hints" type="checkbox" /></label>
+              <label>Diagnostic bar (F3) <input name="diagnostics" type="checkbox" /></label>
+              <label>Diagnostic position <select name="diagnosticsPos"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
+            </div>
+            <h3>Sound</h3>
+            <div class="settings-group">
+              <label>Everything <input name="master" type="range" min="0" max="100" step="5" /><output></output></label>
+              <label>Engine <input name="engine" type="range" min="0" max="100" step="5" /><output></output></label>
+              <label>Tyres and menus <input name="effects" type="range" min="0" max="100" step="5" /><output></output></label>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
     <section id="fs-help" class="over" aria-labelledby="fs-help-title" hidden>
-      <div class="panel list fs-help-panel">
-        <h2 id="fs-help-title">Full screen on iPhone</h2>
-        <p>Safari on iPhone blocks websites from hiding the address bar automatically. Two quick ways:</p>
-        <ol class="fs-steps">
-          <li><strong>Hide toolbar now:</strong> tap the page menu icon in Safari's address bar, then choose <b>Hide Toolbar</b>.</li>
-          <li><strong>True full screen:</strong> tap <b>Share</b>, then <b>Add to Home Screen</b>, and open Nyankart from there.</li>
-        </ol>
-        <button type="button" id="fs-help-done" class="main">Got it</button>
+      <div class="panel dialog-shell fs-help-panel">
+        <div class="dialog-head">
+          <h2 id="fs-help-title">Full screen on iPhone</h2>
+          <button type="button" id="fs-help-done" class="main">Got it</button>
+        </div>
+        <div class="dialog-body fs-help-body">
+          <p>Safari on iPhone blocks websites from hiding the address bar automatically. Two quick ways:</p>
+          <ol class="fs-steps">
+            <li><strong>Hide toolbar now:</strong> tap the page menu icon in Safari's address bar, then choose <b>Hide Toolbar</b>.</li>
+            <li><strong>True full screen:</strong> tap <b>Share</b>, then <b>Add to Home Screen</b>, and open Nyankart from there.</li>
+          </ol>
+        </div>
       </div>
     </section>
 

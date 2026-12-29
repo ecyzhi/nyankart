@@ -35,10 +35,10 @@ const CAT_LIGHT = /* glsl */ `
  * Unreal's M_CoatLayers: the body repeated in thin layers, with hairs drawn on them as dots that line up into strands.
  * Unreal let every pixel be either hair or gap and smoothed that over several frames; here the layers blend instead.
  */
-function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boolean, layers: number) {
+function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boolean, layers: THREE.IUniform) {
   const m = new THREE.MeshStandardMaterial({ name: 'CatFur', roughness: 0.9, metalness: 0, transparent: true, side: THREE.FrontSide, envMapIntensity: 0.6 })
   m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, paint, face.uniforms, { catGlow, parts: { value: parts }, layers: { value: layers } })
+    Object.assign(shader.uniforms, paint, face.uniforms, { catGlow, parts: { value: parts }, layers })
     shader.vertexShader = `attribute vec4 _fur;\nuniform float layers;\nvarying vec2 vSpot, vDots;\nvarying vec4 vFur;\nuniform vec3 wind;\n${HAIR}${EARS}` +
       shader.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
         // every copy of the skin is one layer, from the lowest to the tips
@@ -54,17 +54,20 @@ function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boole
       vec4 rnd(vec2 p) { vec4 q = fract(p.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
     ` + shader.fragmentShader
       .replace('#include <map_fragment>', /* glsl */ `
+        vec4 bare = textureLod(parts, vSpot, 0.0);                        // nothing grows on nose, smile, pads and eyes
+        float bareMask = 1.0 - smoothstep(0.22, 0.45, max(bare.r, max(bare.g, bare.b)));
+        if (bareMask < 0.02) discard;
         const float CELLS = 1480.0;                                       // hairs across the coat map
         float H = vFur.x, thin = vFur.z, stretch = vFur.w * 3.0 - 1.0;
-        float dense = CELLS * (thin > rnd(floor(vDots * CELLS * 0.25) + 311.0).x ? 1.35 : 1.0)      // short fur is fine fur; the two mix where it gets longer
-          * exp2(floor(stretch + rnd(floor(vDots * CELLS * 0.25) + 97.0).x));                         // and hairs keep their size where the coat map is stretched
-        vec2 g = vDots * dense;
-        float cell = max(length(dFdx(vDots)), length(dFdy(vDots))) * dense;                          // how many hairs share a pixel
+        vec2 coarseCell = floor(vDots * CELLS * 0.25);
+        float dense = CELLS * (thin > rnd(coarseCell + 311.0).x ? 1.35 : 1.0)                         // short fur is fine fur; the two mix where it gets longer
+          * exp2(floor(stretch + rnd(coarseCell + 97.0).x));                                          // and hairs keep their size where the coat map is stretched
+        float cell = max(length(dFdx(vDots)), length(dFdy(vDots))) * dense;                           // how many hairs share a pixel
+        float logCell = log2(max(cell, 1e-4) / 0.34);
         // hairs thinner than a pixel can't be seen: draw them thicker instead, up to four times. Neighbouring patches change size one by one, so nothing pops
-        float thicker = exp2(floor(clamp(log2(cell / 0.34), 0.0, 2.0) + rnd(floor(vDots * CELLS * 0.0625) + 53.0).x * 0.999));
-        float haze = 0.55 * smoothstep(1.7, 2.8, log2(cell / 0.34));                                      // and let them melt together with distance, or the coat looks like gravel
+        float thicker = exp2(floor(clamp(logCell, 0.0, 2.0) + rnd(floor(vDots * CELLS * 0.0625) + 53.0).x * 0.999));
+        float haze = 0.55 * smoothstep(1.7, 2.8, logCell);                                            // and let them melt together with distance, or the coat looks like gravel
         dense /= thicker; cell /= thicker;
-        g = vDots * dense;
         float blur = max(haze, smoothstep(0.55, 1.40, cell));
         // tufts: neighbouring hairs reach the same height, so the coat has soft lumps instead of a mown lawn
         vec2 tq = vDots * 92.0, ti = floor(tq), tf = fract(tq);
@@ -72,27 +75,30 @@ function furMaterial(paint: Paint, parts: THREE.Texture, face: Face, head: boole
         float tuft = mix(mix(rnd(ti).x, rnd(ti + vec2(1, 0)).x, tf.x), mix(rnd(ti + vec2(0, 1)).x, rnd(ti + 1.0).x, tf.x), tf.y);
         tuft = clamp((mix(tuft, vFur.y, 0.35) - 0.5) * mix(1.6, 0.65, blur) + 0.5, 0.0, 1.0);          // calmer from afar, or the coat looks like cotton wool
         tuft = mix(0.62, tuft, 0.15);                                    // only a hint of it: Unreal smoothed these lumps over several frames, here they made light coats blotchy
-        float hit = 0.0, reach = 0.8, tone = 0.5, soft = clamp(cell * 0.6, 0.10, 0.5);
+        float hit = 0.0, reach = 0.8, tone = 0.5;
         vec2 at = vSpot;
-        for (int k = 0; k < 2; k++) {                                     // two crossed grids of hairs
-          vec2 q = k == 0 ? g : vec2(0.829 * g.x - 0.559 * g.y, 0.559 * g.x + 0.829 * g.y) * 1.13 + 17.7;
-          vec2 id = floor(q);
-          vec4 r = rnd(id + float(k) * 91.0);
-          vec2 mid = id + 0.5 + (r.xy - 0.5) * 0.44;
-          float tall = (0.55 + 0.45 * r.z) * mix(0.50, 1.0, tuft);
-          float wide = 0.60 * (1.0 - pow(clamp(H / tall, 0.0, 1.0), 1.7));
-          float inside = H < tall ? smoothstep(wide + soft * 0.3, wide * (1.0 - soft), length(q - mid)) : 0.0;
-          if (inside > hit) {
-            hit = inside; reach = tall; tone = r.w;
-            vec2 back = k == 0 ? mid : vec2(0.829 * (mid.x - 17.7) + 0.559 * (mid.y - 17.7), -0.559 * (mid.x - 17.7) + 0.829 * (mid.y - 17.7)) / 1.13;
-            at = vSpot + back / dense - vDots;                            // the whole hair takes the colour of its root
+        // Skip the two crossed hair grids once distance blurs individual strands away.
+        if (blur < 0.999) {
+          vec2 g = vDots * dense;
+          float soft = clamp(cell * 0.6, 0.10, 0.5);
+          for (int k = 0; k < 2; k++) {                                   // two crossed grids of hairs
+            vec2 q = k == 0 ? g : vec2(0.829 * g.x - 0.559 * g.y, 0.559 * g.x + 0.829 * g.y) * 1.13 + 17.7;
+            vec2 id = floor(q);
+            vec4 r = rnd(id + float(k) * 91.0);
+            vec2 mid = id + 0.5 + (r.xy - 0.5) * 0.44;
+            float tall = (0.55 + 0.45 * r.z) * mix(0.50, 1.0, tuft);
+            float wide = 0.60 * (1.0 - pow(clamp(H / tall, 0.0, 1.0), 1.7));
+            float inside = H < tall ? smoothstep(wide + soft * 0.3, wide * (1.0 - soft), length(q - mid)) : 0.0;
+            if (inside > hit) {
+              hit = inside; reach = tall; tone = r.w;
+              vec2 back = k == 0 ? mid : vec2(0.829 * (mid.x - 17.7) + 0.559 * (mid.y - 17.7), -0.559 * (mid.x - 17.7) + 0.829 * (mid.y - 17.7)) / 1.13;
+              at = vSpot + back / dense - vDots;                          // the whole hair takes the colour of its root
+            }
           }
         }
         // from afar single hairs are smaller than a pixel: use how much of the skin they would cover at this height
         float cover = clamp(1.30 * pow(clamp(1.0 - H / mix(0.52, 1.0, tuft), 0.0, 1.0), 0.85), 0.0, 1.0);
-        float a = mix(hit, cover, blur);
-        vec4 bare = textureLod(parts, vSpot, 0.0);                        // nothing grows on nose, smile, pads and eyes
-        a *= 1.0 - smoothstep(0.22, 0.45, max(bare.r, max(bare.g, bare.b)));
+        float a = mix(hit, cover, blur) * bareMask;
         if (a < 0.02) discard;
         vec2 root = mix(at, vSpot, blur);
         vec4 P = vec4(textureLod(pattern, root, 0.0).rgb, textureLod(shadeMap, root, 0.0).r);
@@ -149,8 +155,12 @@ const LEVELS: Level[] = ['near', 'far']
 /** The fur shapes, shared by all cats: many layers for close by, few for rivals further away. */
 export class FurCoats {
   readonly parts = data('textures/cats/masks/parts.webp')
-  private readonly shapes = new Map<string, { shape: THREE.InstancedBufferGeometry; layers: number }>()
+  private readonly shapes = new Map<string, { shape: THREE.InstancedBufferGeometry; level: Level; maxLayers: number }>()
   private readonly tips = new Map<string, THREE.InstancedBufferGeometry>()
+  private readonly layerUniforms: Record<Level, { value: number }> = { near: { value: 20 }, far: { value: 8 } }
+  private readonly maxLayers: Record<Level, number> = { near: 20, far: 8 }
+  private tipsEnabled = true
+  private readonly dressed: { shells: Record<Level, THREE.Mesh[]>; tips: THREE.Mesh[]; level: Level | 'none' }[] = []
 
   constructor(file: THREE.Group) {
     const find = (name: string) => {
@@ -171,7 +181,9 @@ export class FurCoats {
         shape.setIndex(from.index)
         shape.instanceCount = layers
         shape.boundingSphere = round
-        this.shapes.set(p + level, { shape, layers })
+        this.shapes.set(p + level, { shape, level, maxLayers: layers })
+        this.maxLayers[level] = layers
+        this.layerUniforms[level].value = layers
       }
       // One ribbon per loose hair
       const from = find('Tips' + p).geometry, shape = new THREE.InstancedBufferGeometry()
@@ -188,29 +200,56 @@ export class FurCoats {
     }
   }
 
+  /** Tunes shell layer counts and loose hair ribbons on the fly without recompiling shaders. */
+  setDetail(nearLayers: number, farLayers: number, tips: boolean) {
+    const counts: Record<Level, number> = {
+      near: Math.max(1, Math.min(this.maxLayers.near, Math.round(nearLayers))),
+      far: Math.max(1, Math.min(this.maxLayers.far, Math.round(farLayers))),
+    }
+    this.layerUniforms.near.value = counts.near
+    this.layerUniforms.far.value = counts.far
+    for (const { shape, level } of this.shapes.values()) shape.instanceCount = counts[level]
+    if (this.tipsEnabled !== tips) {
+      this.tipsEnabled = tips
+      for (const entry of this.dressed) {
+        const showTips = entry.level === 'near' && tips
+        for (const m of entry.tips) m.visible = showTips
+      }
+    }
+  }
+
   /** Puts fur on a cat. Its parts move with the body parts they grow on. */
   dress(cat: THREE.Object3D, coat: Coat, face: Face) {
     const color = (c: string) => ({ value: new THREE.Color(c) })
     const paint: Paint = { pattern: { value: data(coat.pattern) }, shadeMap: { value: data(coat.shade) }, base: color(coat.base), marking: color(coat.marking), patchColor: color(coat.patch), whiteColor: color(coat.white) }
-    const meshes: Record<Level, THREE.Mesh[]> = { near: [], far: [] }
+    const entry: { shells: Record<Level, THREE.Mesh[]>; tips: THREE.Mesh[]; level: Level | 'none' } = {
+      shells: { near: [], far: [] }, tips: [], level: 'none',
+    }
     for (const p of PARTS) {
       const skin = cat.getObjectByName(p), head = p === 'Head'
       if (!skin) throw new Error(`The cat has no part called ${p}`)
-      const add = (level: Level, shape: THREE.BufferGeometry, material: THREE.Material) => {
-        const mesh = new THREE.Mesh(shape, material)
-        mesh.receiveShadow = true // the body underneath casts the shadow
+      for (const level of LEVELS) {
+        const { shape } = this.shapes.get(p + level)!
+        const mesh = new THREE.Mesh(shape, furMaterial(paint, this.parts, face, head, this.layerUniforms[level]))
+        // Near fur receives room shadows; distant rival fur skips shadow sampling because the skin underneath is already shaded.
+        mesh.receiveShadow = level === 'near'
         mesh.visible = false
         skin.add(mesh)
-        meshes[level].push(mesh)
+        entry.shells[level].push(mesh)
       }
-      for (const level of LEVELS) {
-        const { shape, layers } = this.shapes.get(p + level)!
-        add(level, shape, furMaterial(paint, this.parts, face, head, layers))
-      }
-      add('near', this.tips.get(p)!, tipMaterial(paint, face, head))
+      const tipMesh = new THREE.Mesh(this.tips.get(p)!, tipMaterial(paint, face, head))
+      tipMesh.receiveShadow = false
+      tipMesh.visible = false
+      skin.add(tipMesh)
+      entry.tips.push(tipMesh)
     }
+    this.dressed.push(entry)
     return (level: Level | 'none') => {
-      for (const l of LEVELS) for (const mesh of meshes[l]) mesh.visible = l === level
+      if (entry.level === level) return
+      entry.level = level
+      for (const l of LEVELS) for (const mesh of entry.shells[l]) mesh.visible = l === level
+      const showTips = level === 'near' && this.tipsEnabled
+      for (const mesh of entry.tips) mesh.visible = showTips
     }
   }
 }

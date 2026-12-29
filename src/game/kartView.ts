@@ -13,8 +13,11 @@ export interface CatLook {
 
 const FRONT_RADIUS = 0.205, REAR_SHARE = 0.7736
 
-function lacquer(old: THREE.MeshStandardMaterial, color: string | null, stripe: CatLook['kart']['stripe'] = null) {
-  const m = new THREE.MeshPhysicalMaterial({ name: old.name, color: old.color, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.05 })
+function lacquer(old: THREE.MeshStandardMaterial, color: string | null, stripe: CatLook['kart']['stripe'] = null, simple = false) {
+  // On phones, glossy standard paint avoids the extra clearcoat lobe and second environment map lookup across 115k kart triangles per racer.
+  const m = simple
+    ? new THREE.MeshStandardMaterial({ name: old.name, color: old.color, roughness: 0.2, metalness: 0.08, envMapIntensity: 1.15 })
+    : new THREE.MeshPhysicalMaterial({ name: old.name, color: old.color, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.05 })
   if (color) m.color.set(color)
   if (stripe) {
     m.onBeforeCompile = shader => {
@@ -24,7 +27,7 @@ function lacquer(old: THREE.MeshStandardMaterial, color: string | null, stripe: 
       shader.fragmentShader = 'varying float vAcross;\nuniform vec3 stripeColor;\nuniform float stripeHalf;\n' + shader.fragmentShader.replace('#include <color_fragment>',
         '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, stripeColor, smoothstep(stripeHalf + 0.003, stripeHalf - 0.003, abs(vAcross)));')
     }
-    m.customProgramCacheKey = () => 'stripe'
+    m.customProgramCacheKey = () => (simple ? 'stripe-std' : 'stripe')
   }
   return m
 }
@@ -70,6 +73,8 @@ function contactShadow() {
 export class KartView {
   readonly root = new THREE.Group()
   private readonly visual = new THREE.Group()
+  private readonly shadowCasters: THREE.Mesh[] = []
+  private castingShadow = true
   private readonly part = (name: string) => {
     const o = this.visual.getObjectByName(name)
     if (!o) throw new Error(`The kart or cat has no part called ${name}`)
@@ -88,7 +93,7 @@ export class KartView {
   /** Many layers of fur, few, or none. */
   readonly showFur: (level: 'near' | 'far' | 'none') => void
 
-  constructor(kart: THREE.Group, cat: THREE.Group, look: CatLook, tuning: KartTuning, sharpness: number, furs: FurCoats) {
+  constructor(kart: THREE.Group, cat: THREE.Group, look: CatLook, tuning: KartTuning, sharpness: number, furs: FurCoats, simpleMaterials = false) {
     this.tuning = tuning
     this.visual.add(kart)
     kart.getObjectByName('CatSeat')!.add(cat)
@@ -117,11 +122,12 @@ export class KartView {
         o.material = skin
       }
       else if (m.name === 'CatEye') o.material = eyeMaterial(look.eyes[o.name === 'EyeL' ? 0 : 1], look.lids[o.name === 'EyeL' ? 0 : 1], o.name === 'EyeL', this.face)
-      else if (m.name === 'K_Paint') o.material = wheel ? lacquer(m, look.kart.hub) : lacquer(m, look.kart.paint, body ? look.kart.stripe : null)
-      else if (m.name === 'K_Cream') o.material = lacquer(m, null)
+      else if (m.name === 'K_Paint') o.material = wheel ? lacquer(m, look.kart.hub, null, simpleMaterials) : lacquer(m, look.kart.paint, body ? look.kart.stripe : null, simpleMaterials)
+      else if (m.name === 'K_Cream') o.material = lacquer(m, null, null, simpleMaterials)
       else if (m.name === 'K_Trim' && body && look.kart.rim) (o.material = m.clone()).color.set(look.kart.rim)
       if (m.name === 'K_Tail' || m.name === 'K_Lamp') m.emissiveIntensity = 0.4 // brighter would bleach the red to pink
       if (m.name === 'CatWhisker') o.castShadow = false
+      if (o.castShadow) this.shadowCasters.push(o)
     })
     this.showFur = furs.dress(cat, look.fur, this.face)
     const p = this.part
@@ -138,6 +144,13 @@ export class KartView {
       p(name).add(f)
       return f
     })
+  }
+
+  /** Turns dynamic sun-shadow casting off when room shadows are baked once per track so karts don't freeze shadows on the start grid. */
+  setCastShadow(cast: boolean) {
+    if (this.castingShadow === cast) return
+    this.castingShadow = cast
+    for (const m of this.shadowCasters) m.castShadow = cast
   }
 
   carry(glow: THREE.PointLight | null, headlight: THREE.SpotLight | null) {
@@ -197,7 +210,8 @@ export class KartView {
 }
 
 /** One kart for every cat, all sharing the same shapes. */
-export async function loadKarts(looks: CatLook[], tuning: KartTuning, sharpness: number) {
+export async function loadKarts(looks: CatLook[], tuning: KartTuning, sharpness: number, simpleMaterials = false) {
   const [kart, cat, furs] = await Promise.all([model('models/kart.glb'), model('models/cat.glb'), loadFur()])
-  return new Map(looks.map(look => [look.id, new KartView(kart.clone(true), cat.clone(true), look, tuning, sharpness, furs)]))
+  const views = new Map(looks.map(look => [look.id, new KartView(kart.clone(true), cat.clone(true), look, tuning, sharpness, furs, simpleMaterials)]))
+  return { views, furs }
 }

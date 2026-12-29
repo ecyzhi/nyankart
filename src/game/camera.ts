@@ -12,6 +12,11 @@ export class ChaseCamera {
   /** 0-1 from the settings. */
   speed = 0.5; viewWidth = 0.5
   private readonly pivot = new THREE.Vector3()
+  private readonly targetVec = new THREE.Vector3()
+  private readonly behindVec = new THREE.Vector3()
+  private readonly viewVec = new THREE.Vector3()
+  private readonly awayVec = new THREE.Vector3()
+  private readonly lookVec = new THREE.Vector3()
   private readonly tuning: KartTuning
   /** What the camera must not go through. */
   world: World | null = null
@@ -49,18 +54,19 @@ export class ChaseCamera {
     const round = Math.min(1, Math.abs(wrapAngle(this.yaw * DEG) / DEG) / 80)
     this.arm = approach(this.arm, this.zoom * lerp(1, 0.82, round), dt, 7)
 
-    const target = new THREE.Vector3(k.x, k.y + lerp(c.height, 0.12, round), k.z)
+    const target = this.targetVec.set(k.x, k.y + lerp(c.height, 0.12, round), k.z)
     if (this.heading === null) { this.heading = k.heading; this.pivot.copy(target) }
     this.heading += wrapAngle(k.heading - this.heading) * clamp(dt * c.rotationLag, 0, 1)
     this.pivot.lerp(target, clamp(dt * c.positionLag, 0, 1))
-    const behind = this.pivot.clone().sub(target)
+    const behind = this.behindVec.copy(this.pivot).sub(target)
     if (behind.length() > c.maxLag) this.pivot.copy(target).add(behind.setLength(c.maxLag))
 
     const yaw = this.heading + this.yaw * DEG, pitch = (c.pitch + this.pitch) * DEG
-    const view = new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)), away = view.clone().negate()
+    const view = this.viewVec.set(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch))
+    const away = this.awayVec.copy(view).negate()
     const free = this.world?.ray(this.pivot, away, this.arm + 0.2) ?? null
     this.camera.position.copy(this.pivot).addScaledVector(away, free === null ? this.arm : Math.max(0.4, Math.min(this.arm, free - 0.2)))
-    this.camera.lookAt(this.camera.position.clone().add(view))
+    this.camera.lookAt(this.lookVec.copy(this.camera.position).add(view))
 
     // Opens up with speed. The angle is across the screen, as in Unreal; three.js wants it from top to bottom
     const ratio = Math.min(1, Math.abs(k.speed) / this.tuning.topSpeed)
@@ -81,14 +87,14 @@ export class ChaseCamera {
     this.heading = null // driving starts behind the kart again
     this.arm = approach(this.arm, targetArm, dt, 5)
     const yaw = k.heading + (158 + 16 * Math.sin(now * 0.22)) * DEG, pitch = (portrait ? -10 : -5) * DEG
-    const view = new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch))
+    const view = this.viewVec.set(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch))
     const aside = 0.78 * clamp(this.camera.aspect - 0.8, 0, 1) // in landscape the menu is on the left, so the cat goes to the right
     // In portrait the menu anchors to the bottom, so shift the framing down to lift the cat into the top half.
     const yOffset = portrait ? (near ? -0.18 : -0.42) : 0.14
     this.camera.position.set(k.x, k.y + yOffset, k.z).addScaledVector(view, -this.arm)
     this.camera.position.x += Math.sin(yaw) * aside
     this.camera.position.z -= Math.cos(yaw) * aside
-    this.camera.lookAt(this.camera.position.clone().add(view))
+    this.camera.lookAt(this.lookVec.copy(this.camera.position).add(view))
     this.fov = portrait ? 54 : 50
     this.applyView()
   }

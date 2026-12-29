@@ -382,8 +382,10 @@ export class TouchController {
       const fill = boosting
         ? clamp(kart.boostTime / tuning.drift.maxBoostTime, 0, 1)
         : clamp((kart.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime, 0, 1)
-      this.driftRing.style.strokeDashoffset = (DRIFT_RING_C * (1 - fill)).toFixed(1)
-      driftBtn.dataset.charge = boosting ? 'boost' : ready ? 'ready' : fill > 0.02 ? 'charging' : ''
+      const dash = (DRIFT_RING_C * (1 - fill)).toFixed(1)
+      if (this.driftRing.style.strokeDashoffset !== dash) this.driftRing.style.strokeDashoffset = dash
+      const charge = boosting ? 'boost' : ready ? 'ready' : fill > 0.02 ? 'charging' : ''
+      if (driftBtn.dataset.charge !== charge) driftBtn.dataset.charge = charge
       const label = boosting ? 'BOOST' : ready ? 'GO!' : 'DRIFT'
       if (this.driftLabel.textContent !== label) this.driftLabel.textContent = label
       if (ready && !this.wasBoostReady) buzz(14)

@@ -172,12 +172,15 @@ export class Rooms {
       if (m.name === 'Floor' || (m.name === 'R_Oak' && o.name.startsWith('SM_Floor'))) {
         o.material = floor
         o.castShadow = false
-      } else if (!done.has(m)) {
-        done.add(m)
-        if (this.surfaces[m.name]) dress(m, this.surfaces[m.name], this.sharpness)
-        else if (stuff && STUFF[stuff[1]]) {
-          const [picture, tiling, bump, roughness, detailStrength] = STUFF[stuff[1]]
-          dress(m, { tint: [m.color.r, m.color.g, m.color.b], detail: `textures/surfaces/${picture}_detail.webp`, normal: `textures/surfaces/${picture}_normal.webp`, tiling, bump, roughness, detailStrength }, this.sharpness)
+      } else {
+        if (o.name.startsWith('SM_Rug')) o.castShadow = false // flat rugs lie flush on the floor and cost 73k shadow tris
+        if (!done.has(m)) {
+          done.add(m)
+          if (this.surfaces[m.name]) dress(m, this.surfaces[m.name], this.sharpness)
+          else if (stuff && STUFF[stuff[1]]) {
+            const [picture, tiling, bump, roughness, detailStrength] = STUFF[stuff[1]]
+            dress(m, { tint: [m.color.r, m.color.g, m.color.b], detail: `textures/surfaces/${picture}_detail.webp`, normal: `textures/surfaces/${picture}_normal.webp`, tiling, bump, roughness, detailStrength }, this.sharpness)
+          }
         }
       }
       o.matrixAutoUpdate = false
@@ -251,6 +254,9 @@ export class Rooms {
       })
       this.extras.add(group)
     }
+    // Track props and kerbs never move during a race, so freeze their transforms once placed.
+    for (const child of this.extras.children) child.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false })
+    this.extras.updateMatrixWorld(true)
     return look.cats
   }
 }

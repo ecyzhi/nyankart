@@ -3,7 +3,7 @@ import type { Race, Racer } from '../sim/race.ts'
 import type { KartState, KartTuning, RivalLevel, TrackPlan } from '../sim/types.ts'
 import { url } from './files.ts'
 import type { CatLook } from './kartView.ts'
-import { defaultSettings, type Records, type Settings } from './store.ts'
+import { defaultSettings, isTouchDevice, type Records, type Settings } from './store.ts'
 import type { TiltStatus } from './touch.ts'
 import { CONTROL_SCHEMES, type ControlScheme, mirrorLayout } from './touchLayout.ts'
 
@@ -393,36 +393,43 @@ export class UI {
     if (at instanceof HTMLButtonElement || at instanceof HTMLInputElement) at.click()
   }
 
+  /** Avoids focusing elements on touch screens, where focusing a <select> opens Safari's native picker immediately. */
+  private focusSafe(target: HTMLElement | null | undefined) {
+    if (isTouchDevice()) { (document.activeElement as HTMLElement | null)?.blur(); return }
+    target?.focus()
+  }
+
   go(screen: Screen) {
     this.screen = screen
     for (const s of ['menu', 'choose', 'tracks', 'multi-screen', 'lobby', 'pause', 'results'] as const) show(s, s === screen && !this.editingLayout)
     show('hud', (screen === 'drive' || screen === 'pause') && !this.editingLayout)
     if (screen === 'drive') (document.activeElement as HTMLElement | null)?.blur()
-    else if (!this.editingLayout) el(screen).querySelector<HTMLElement>(screen === 'choose' || screen === 'tracks' ? '[aria-pressed=true]' : 'button.main:not(:disabled), button:not(:disabled)')?.focus()
+    else if (!this.editingLayout) this.focusSafe(el(screen).querySelector<HTMLElement>(screen === 'choose' || screen === 'tracks' ? '[aria-pressed=true]' : 'button.main:not(:disabled), button:not(:disabled)'))
   }
 
   openSettings() {
     this.lastFocus = document.activeElement as HTMLElement
     this.settingsOpen = true
     show('settings', true)
-    el('settings').querySelector<HTMLElement>('select')?.focus()
+    // Focus the Done button (never a <select>), so desktop/gamepad users stay oriented without popping a dropdown.
+    this.focusSafe(el('settings-done'))
   }
   closeSettings() {
     this.settingsOpen = false
     show('settings', false)
-    this.lastFocus?.focus()
+    this.focusSafe(this.lastFocus)
   }
 
   openFsHelp() {
     this.lastFocus = document.activeElement as HTMLElement
     this.fsHelpOpen = true
     show('fs-help', true)
-    el('fs-help-done').focus()
+    this.focusSafe(el('fs-help-done'))
   }
   closeFsHelp() {
     this.fsHelpOpen = false
     show('fs-help', false)
-    this.lastFocus?.focus()
+    this.focusSafe(this.lastFocus)
   }
 
   openControls(fromSettings = false) {
@@ -435,7 +442,7 @@ export class UI {
     this.controlsOpen = true
     this.fillSettings()
     show('controls-modal', true)
-    el('controls-modal').querySelector<HTMLElement>('[aria-checked=true]')?.focus()
+    this.focusSafe(el('controls-modal').querySelector<HTMLElement>('[aria-checked=true]'))
   }
 
   closeControls() {
@@ -445,9 +452,9 @@ export class UI {
       this.controlsReturnToSettings = false
       this.settingsOpen = true
       show('settings', true)
-      el('settings-controls').focus()
+      this.focusSafe(el('settings-controls'))
     } else {
-      this.lastFocus?.focus()
+      this.focusSafe(this.lastFocus)
     }
   }
 
@@ -607,7 +614,9 @@ export class UI {
     const me = state.racers[state.meIndex], k = state.kart, racing = state.mode === 'race', boosting = k.boostTime > 0
     const online = !!state.netLabel
     text('kmh', ((Math.abs(k.speed) * 3.6) / TOY).toFixed(1))
-    el('boost-bar').style.transform = `scaleX(${boosting ? k.boostTime / tuning.drift.maxBoostTime : Math.min(1, (k.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime)})`
+    const barScale = `scaleX(${(boosting ? k.boostTime / tuning.drift.maxBoostTime : Math.min(1, (k.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime)).toFixed(3)})`
+    const boostBar = el('boost-bar')
+    if (boostBar.style.transform !== barScale) boostBar.style.transform = barScale
     text('boost-text', boosting ? 'BOOST!' : k.driftTime > tuning.drift.chargeTime ? 'let go to boost' : 'drift to charge a boost')
     el('corner-hud').classList.toggle('racing', racing)
     show('laps', racing)
@@ -623,11 +632,14 @@ export class UI {
 
     const { centre: [cx, cz], scalePerMetre } = this.track.map
     const dot = (d: HTMLElement, on: boolean, x = 0, z = 0, color = '', isMe = false) => {
-      d.hidden = !on
+      if (d.hidden === on) d.hidden = !on
+      if (!on) return
       d.classList.toggle('me', isMe)
-      d.style.left = `${50 + (x - cx) * scalePerMetre * 100}%`
-      d.style.top = `${50 + (z - cz) * scalePerMetre * 100}%`
-      if (color) d.style.background = color
+      const left = `${(50 + (x - cx) * scalePerMetre * 100).toFixed(1)}%`
+      const top = `${(50 + (z - cz) * scalePerMetre * 100).toFixed(1)}%`
+      if (d.style.left !== left) d.style.left = left
+      if (d.style.top !== top) d.style.top = top
+      if (color && d.style.background !== color) d.style.background = color
     }
     dot(this.dots[0], racing, ...this.track.gates[me.nextGate])
     for (let i = 0; i < this.dots.length - 1; i++) {

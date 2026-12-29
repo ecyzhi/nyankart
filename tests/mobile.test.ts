@@ -118,19 +118,25 @@ test('mobile defaults pick lower picture quality and hide key hints while deskto
   const desktop = defaultSettings(false)
   assert.ok(mobile.quality === 'medium' || mobile.quality === 'low')
   assert.equal(mobile.hints, false)
+  assert.equal(mobile.diagnosticsPos, 'top')
   assert.equal(desktop.quality, 'high')
   assert.equal(desktop.hints, true)
+  assert.equal(desktop.diagnosticsPos, 'top')
 
   const migrated = sanitizeSettings({
-    cat: 'snow', quality: 'medium', controlScheme: 'invalid', touchMode: 'bad',
+    cat: 'snow', quality: 'medium', diagnosticsPos: 'bottom', controlScheme: 'invalid', touchMode: 'bad',
     steerSensitivity: 2.5, touchOpacity: 0.05,
     touchLayout: { brake: { x: 0.7, y: 0.85, scale: 1.25 } },
   }, desktop)
   assert.equal(migrated.cat, 'snow')
   assert.equal(migrated.quality, 'medium')
+  assert.equal(migrated.diagnosticsPos, 'bottom')
   assert.equal(migrated.controlScheme, 'arrows')
   assert.equal(migrated.touchMode, 'auto')
   assert.equal(migrated.steerSensitivity, 1)
   assert.equal(migrated.touchOpacity, 0.25)
   assert.deepEqual(migrated.touchLayout.brake, { x: 0.7, y: 0.85, scale: 1.25 })
+
+  const badPos = sanitizeSettings({ diagnosticsPos: 'left' }, desktop)
+  assert.equal(badPos.diagnosticsPos, 'top')
 })

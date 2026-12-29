@@ -5,7 +5,7 @@ import { bytes, json } from './game/files.ts'
 import { catGlow } from './game/fur.ts'
 import { Gates } from './game/gates.ts'
 import { Controls } from './game/input.ts'
-import { type CatLook, loadKarts } from './game/kartView.ts'
+import { type CatLook, type KartView, loadKarts } from './game/kartView.ts'
 import { loadRooms } from './game/room.ts'
 import { Sound } from './game/sound.ts'
 import { Stats } from './game/stats.ts'
@@ -26,7 +26,34 @@ import type { KartInput, KartState, KartTuning, TrackPlan } from './sim/types.ts
 
 const options = new URLSearchParams(location.search) // ?auto lets the player's cat drive itself; ?room=CODE joins a friend; ?touch shows touch HUD
 const IDLE: KartInput = { gas: 0, steer: 0, drift: false }
-const QUALITY = { low: { shadow: 1024, pixels: 0.75 }, medium: { shadow: 2048, pixels: 1 }, high: { shadow: 4096, pixels: 1.5 } }
+
+interface QualityProfile {
+  shadow: number
+  pixels: number
+  /** Re-render sun shadows every frame; when false, room shadows bake once per track while karts use contact shadows. */
+  dynamicShadows: boolean
+  nearLayers: number
+  farLayers: number
+  tips: boolean
+  playerFur: 'near' | 'far'
+  /** Distance in metres within which rivals show full near fur (0 = never). */
+  rivalNear: number
+  /** Distance in metres within which rivals show far fur (0 = never). */
+  rivalFar: number
+}
+
+const QUALITY_DESKTOP: Record<Settings['quality'], QualityProfile> = {
+  low: { shadow: 1024, pixels: 0.75, dynamicShadows: false, nearLayers: 10, farLayers: 6, tips: false, playerFur: 'far', rivalNear: 0, rivalFar: 12 },
+  medium: { shadow: 2048, pixels: 1, dynamicShadows: false, nearLayers: 14, farLayers: 6, tips: true, playerFur: 'near', rivalNear: 0, rivalFar: 20 },
+  high: { shadow: 4096, pixels: 1.5, dynamicShadows: true, nearLayers: 20, farLayers: 8, tips: true, playerFur: 'near', rivalNear: 6, rivalFar: 28 },
+}
+
+// Phones stay smooth and cool by baking static room shadows once per track and keeping fur shell overdraw tight.
+const QUALITY_MOBILE: Record<Settings['quality'], QualityProfile> = {
+  low: { shadow: 1024, pixels: 0.85, dynamicShadows: false, nearLayers: 8, farLayers: 5, tips: false, playerFur: 'far', rivalNear: 0, rivalFar: 0 },
+  medium: { shadow: 2048, pixels: 1.15, dynamicShadows: false, nearLayers: 10, farLayers: 5, tips: false, playerFur: 'near', rivalNear: 0, rivalFar: 14 },
+  high: { shadow: 2048, pixels: 1.5, dynamicShadows: false, nearLayers: 14, farLayers: 6, tips: true, playerFur: 'near', rivalNear: 0, rivalFar: 18 },
+}
 
 function sessionToken(): string {
   try {
@@ -62,22 +89,30 @@ type OnlineSession =
 
 async function main() {
   const canvas = el<HTMLCanvasElement>('view')
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  const mobile = isTouchDevice()
+  // High-DPI mobile displays rely on pixel density rather than expensive 4x MSAA tile resolves.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !(mobile && devicePixelRatio >= 2), powerPreference: 'high-performance' })
   renderer.shadowMap.enabled = true
   renderer.toneMapping = THREE.NeutralToneMapping
-  const sharpness = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+  const sharpness = Math.min(mobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
 
   let loaded = 0
   const jobs = 7, step = <T>(p: Promise<T>) => p.then(v => { el('loading-bar').style.transform = `scaleX(${++loaded / jobs})`; return v })
   const tuningJob = step(json<KartTuning>('data/kart.json')), catsJob = step(json<{ cats: CatLook[] }>('data/cats.json'))
-  const [tuning, { cats }, { tracks }, solidProps, room, views] = await Promise.all([
+  const [tuning, { cats }, { tracks }, solidProps, room, { views, furs }] = await Promise.all([
     tuningJob, catsJob, step(json<{ tracks: TrackPlan[] }>('data/tracks.json')), step(Promise.all(['props', 'common'].map(n => bytes(`models/${n}.glb`).then(readParts))).then(a => a.flat())), step(loadRooms(sharpness)),
-    step(Promise.all([tuningJob, catsJob]).then(([t, c]) => loadKarts(c.cats, t, sharpness))),
+    step(Promise.all([tuningJob, catsJob]).then(([t, c]) => loadKarts(c.cats, t, sharpness, mobile))),
   ])
 
   let settings = loadSettings()
+  const presets = mobile ? QUALITY_MOBILE : QUALITY_DESKTOP
+  let profile = presets[settings.quality] ?? presets.medium
   const scene = new THREE.Scene()
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  const envScene = new RoomEnvironment()
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture
+  envScene.dispose()
+  pmrem.dispose()
   const sun = room.sun, glow = new THREE.PointLight(0xff7a20, 0, 5), gates = new Gates()
   scene.add(room.root, gates.root, ...[...views.values()].map(v => v.root))
   const chase = new ChaseCamera(tuning)
@@ -87,6 +122,10 @@ async function main() {
   const keepRecords = () => { if (!options.has('auto')) saveRecords(track.id, records) } // a cat driving itself sets no records
   settings.cat = options.get('cat') ?? settings.cat
   settings.track = options.get('track') ?? settings.track
+
+  const bakeStaticShadows = () => {
+    if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = true
+  }
 
   // --- the track -------------------------------------------------------------------------------------------
   const courses = new Map<string, Course>()
@@ -104,6 +143,7 @@ async function main() {
     chase.world = course.world
     catGlow.value = glowOfCats
     gates.use(next)
+    bakeStaticShadows()
   }
   await step(useTrack(track))
 
@@ -187,19 +227,30 @@ async function main() {
   }
 
   const resize = () => {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[settings.quality]?.pixels ?? 1))
+    renderer.setPixelRatio(Math.min(devicePixelRatio, profile.pixels))
     renderer.setSize(innerWidth, innerHeight, false)
     chase.camera.aspect = innerWidth / innerHeight
     syncMobileState()
   }
   const apply = (s: Settings) => {
     settings = s
-    const size = Math.min(QUALITY[s.quality]?.shadow ?? 2048, renderer.capabilities.maxTextureSize)
+    profile = presets[s.quality] ?? presets.medium
+    furs.setDetail(profile.nearLayers, profile.farLayers, profile.tips)
+    stats.setPosition(s.diagnosticsPos)
+    const size = Math.min(profile.shadow, renderer.capabilities.maxTextureSize)
+    let shadowChanged = false
     if (sun.shadow.mapSize.x !== size) {
       sun.shadow.mapSize.set(size, size)
       sun.shadow.map?.dispose()
       sun.shadow.map = null
+      shadowChanged = true
     }
+    if (renderer.shadowMap.autoUpdate !== profile.dynamicShadows) {
+      renderer.shadowMap.autoUpdate = profile.dynamicShadows
+      shadowChanged = true
+    }
+    for (const v of views.values()) v.setCastShadow(profile.dynamicShadows)
+    if (!profile.dynamicShadows && (shadowChanged || !sun.shadow.map)) renderer.shadowMap.needsUpdate = true
     chase.speed = s.cameraSpeed
     chase.viewWidth = s.viewWidth
     sound.volumes = { master: s.master, engine: s.engine, effects: s.effects }
@@ -705,6 +756,19 @@ async function main() {
     }
   }
 
+  const furLevel = (isPlayer: boolean, view: KartView): 'near' | 'far' | 'none' => {
+    if (isPlayer) return profile.playerFur
+    if (profile.rivalFar <= 0) return 'none'
+    const d2 = view.root.position.distanceToSquared(chase.camera.position)
+    if (profile.rivalNear > 0 && d2 < profile.rivalNear * profile.rivalNear) return 'near'
+    return d2 < profile.rivalFar * profile.rivalFar ? 'far' : 'none'
+  }
+
+  // Only raycast for ground height when airborne; grounded karts already sit at centreHeight above the floor.
+  const shadeKart = (view: KartView, k: KartState) => {
+    view.shade(k.grounded ? k.y - tuning.hull.centreHeight : course.world.groundBelow(k.x, k.y + 0.4, k.z, 9))
+  }
+
   let last = performance.now()
   function frame(ms: number) {
     const elapsed = ms - last, begun = performance.now()
@@ -738,8 +802,8 @@ async function main() {
         lastMeKart = shown[myIndex]
         live.racers.forEach((r, i) => {
           const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
-          view.showFur(settings.quality !== 'low' && (i === myIndex || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
-          view.shade(course.world.groundBelow(shown[i].x, shown[i].y + 0.4, shown[i].z, 9))
+          view.showFur(furLevel(i === myIndex, view))
+          shadeKart(view, shown[i])
           if (lit && i === myIndex) sound.play('race_boost')
         })
         chase.update(shown[myIndex], pressed.look, dt)
@@ -766,8 +830,8 @@ async function main() {
           const view = views.get(e.cat), k = shown[i]
           if (!view || !k) return
           const { lit } = view.update(k, now, dt)
-          view.showFur(settings.quality !== 'low' && (i === myIndex || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
-          view.shade(course.world.groundBelow(k.x, k.y + 0.4, k.z, 9))
+          view.showFur(furLevel(i === myIndex, view))
+          shadeKart(view, k)
           if (lit && i === myIndex) sound.play('race_boost')
         })
         chase.update(shown[myIndex], pressed.look, dt)
@@ -802,8 +866,8 @@ async function main() {
       lastMeKart = shown[0]
       if (running) race.racers.forEach((r, i) => {
         const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
-        view.showFur(settings.quality !== 'low' && (i === 0 || view.root.position.distanceTo(chase.camera.position) < 6) ? 'near' : 'far')
-        view.shade(course.world.groundBelow(shown[i].x, shown[i].y + 0.4, shown[i].z, 9))
+        view.showFur(furLevel(i === 0, view))
+        shadeKart(view, shown[i])
         if (lit && i === 0) sound.play('race_boost')
       })
       if (showcase) chase.showcase(shown[0], ui.screen === 'choose', now, dt)
@@ -826,6 +890,7 @@ async function main() {
   chase.showcase(race!.racers[0].kart, false, 0, STEP)
   await renderer.compileAsync(scene, chase.camera)
   toMenu()
+  bakeStaticShadows()
   el('loading').hidden = true
 
   // Auto-join when opened from a friend's invite link (?room=CODE).
