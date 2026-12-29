@@ -48,7 +48,7 @@ test('binary protocol round-trips redundant inputs and snapshots accurately', ()
       {
         x: 1, y: 0.74, z: 2, heading: 0.5, speed: 20, slide: -1.5, steer: 0.6, turnRate: 45, driftSide: 1,
         grounded: true, bot: false, finished: false, offTrack: false, missed: false, wrongWay: false,
-        boostTime: 0.9, bounce: 0.5, groundPitch: 4, groundRoll: -3, lap: 2, nextGate: 5, place: 1, raceTime: 31.25,
+        boostTime: 0.9, bounce: 0.5, groundPitch: 4, groundRoll: -3, lap: 2, nextGate: 5, place: 1, raceTime: 31.25, autoReset: 2.4,
       },
     ],
   })
@@ -64,6 +64,7 @@ test('binary protocol round-trips redundant inputs and snapshots accurately', ()
   assert.equal(back.racers[0].lap, 2)
   assert.equal(back.racers[0].nextGate, 5)
   assert.ok(Math.abs(back.racers[0].boostTime - 0.9) < 0.02)
+  assert.ok(Math.abs(back.racers[0].autoReset - 2.4) < 0.04)
 })
 
 test('lobby enforces unique cat picks and rejects a seventh player', () => {

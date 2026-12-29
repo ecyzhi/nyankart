@@ -770,6 +770,7 @@ async function main() {
       else if (e.type === 'go') { sound.play('race_go'); say('Go!', 1.3) }
       else if (e.type === 'bump') { if (e.racers.includes(0)) sound.play('race_bump', Math.min(1, e.strength / 5)) }
       else if (e.racer !== 0) continue
+      else if (e.type === 'reset') { before[0] = { ...race.racers[0].kart }; chase.snap() }
       else if (e.type === 'gate') { if (race.racers[0].nextGate !== 1) sound.play('race_gate') }
       else if (e.type === 'lap') {
         const record = records.bestLap === 0 || e.time < records.bestLap
@@ -801,7 +802,7 @@ async function main() {
       racers: r.racers.map(x => ({
         cat: x.cat, x: x.kart.x, z: x.kart.z, place: x.place, lap: x.lap, nextGate: x.nextGate,
         raceTime: x.raceTime, lastLap: x.lastLap, finished: x.finished, offTrack: x.offTrack,
-        missed: x.missed, wrongWay: x.wrongWayTime > 0.8,
+        missed: x.missed, wrongWay: x.wrongWayTime > 0.8, autoReset: x.autoReset,
       })),
     }
   }
@@ -896,7 +897,7 @@ async function main() {
             cat: g.entries[i]?.cat ?? cats[0].id, x: shown[i]?.x ?? s.x, z: shown[i]?.z ?? s.z,
             place: s.place, lap: s.lap, nextGate: s.nextGate, raceTime: s.raceTime,
             lastLap: i === myIndex ? gs.myLastLap : 0,
-            finished: s.finished, offTrack: s.offTrack, missed: s.missed, wrongWay: s.wrongWay,
+            finished: s.finished, offTrack: s.offTrack, missed: s.missed, wrongWay: s.wrongWay, autoReset: s.autoReset,
           })),
         }
         const dnfNote = g.dnfSeconds > 0 ? `Finish in ${g.dnfSeconds}s` : ''

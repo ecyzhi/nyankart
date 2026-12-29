@@ -17,6 +17,8 @@ export interface Racer {
   human: boolean
   /** Seconds before another manual reset is allowed. */
   resetCooldown: number
+  /** Seconds left until an automatic reset puts a lost/wrong-way driver back on track (0 when inactive). */
+  autoReset: number
   /** How far right of the middle a bot likes to drive, metres. */
   lane: number; laneNow: number
   skill: number; pace: number
@@ -52,6 +54,8 @@ export type RaceEvent =
 export interface Course { track: TrackData; tuning: KartTuning; world: World }
 
 const IDLE: KartInput = { gas: 0, steer: 0, drift: false }
+/** Seconds a driver can stay off track, past a missed checkpoint, or going the wrong way before auto-resetting. */
+export const AUTO_RESET_TIME = 3
 
 /** Repeatable random numbers, so that a race can be replayed exactly. */
 function random(race: Race, low: number, high: number) {
@@ -69,7 +73,7 @@ export function createRace(course: Course, entries: Entry[], mode: Race['mode'],
     const slot = e.slot ?? (i + entries.length - 1) % entries.length
     const place = entries.length === 1 ? startPlace(track) : gridPlace(track, slot)
     return {
-      cat: e.cat, skill: e.skill, lane: e.lane, bot: e.bot, human: e.human ?? !e.bot, resetCooldown: 0,
+      cat: e.cat, skill: e.skill, lane: e.lane, bot: e.bot, human: e.human ?? !e.bot, resetCooldown: 0, autoReset: 0,
       kart: kartAt(place, tuning), laneNow: e.lane, pace: 1, stuckTime: 0, reverseTime: 0, lostTime: 0, tries: 0, burstWait: random(race, 5, 12),
       trackIndex: 4, missed: false, offTrack: false, wrongWayTime: 0, nextGate: 0, gatesPassed: 0, progress: 0, place: i + 1,
       lap: 0, lapTime: 0, raceTime: 0, lastLap: 0, bestLap: 0, finished: false, finishTime: 0, respawn: place,
@@ -106,6 +110,20 @@ export function stepRace(race: Race, inputs: (KartInput | undefined)[], course: 
     follow(r, course)
     if (going && race.mode === 'race' && !r.finished) count(r, i, course, events)
     if (r.kart.y < -5) putBack(race, i, course)
+    if (going && race.mode === 'race' && !r.bot && !r.finished) {
+      if (r.missed || r.offTrack || r.wrongWayTime > 0.8) {
+        r.autoReset = r.autoReset > 0 ? Math.max(0, r.autoReset - STEP) : AUTO_RESET_TIME
+        if (r.autoReset <= 1e-9) {
+          putBack(race, i, course)
+          follow(r, course)
+          events.push({ type: 'reset', racer: i })
+        }
+      } else {
+        r.autoReset = 0
+      }
+    } else {
+      r.autoReset = 0
+    }
   })
   bumps(race, course, events)
   rank(race)
@@ -116,7 +134,7 @@ export function stepRace(race: Race, inputs: (KartInput | undefined)[], course: 
 export function putBack(race: Race, i: number, { track, tuning }: Course) {
   const r = race.racers[i], [x, z] = point(track, r.trackIndex)
   r.kart = kartAt(race.mode === 'race' && !r.finished ? r.respawn : { x, z, heading: direction(track, r.trackIndex, 2) }, tuning)
-  r.stuckTime = r.reverseTime = r.lostTime = r.tries = r.wrongWayTime = 0
+  r.stuckTime = r.reverseTime = r.lostTime = r.tries = r.wrongWayTime = r.autoReset = 0
   r.trackIndex = locate(track, r.kart.x, r.kart.z, r.trackIndex).index
 }
 

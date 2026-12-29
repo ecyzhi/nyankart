@@ -73,7 +73,7 @@ export interface RacerSnap {
   steer: number; turnRate: number; driftSide: number
   grounded: boolean; bot: boolean; finished: boolean; offTrack: boolean; missed: boolean; wrongWay: boolean
   boostTime: number; bounce: number; groundPitch: number; groundRoll: number
-  lap: number; nextGate: number; place: number; raceTime: number
+  lap: number; nextGate: number; place: number; raceTime: number; autoReset: number
 }
 
 export interface SnapshotPacket {
@@ -206,7 +206,7 @@ export function encodeSnapshot(s: SnapshotPacket): Uint8Array {
     v.setUint8(o++, clamp(r.lap, 0, 255))
     v.setUint8(o++, clamp(r.nextGate, 0, 255))
     v.setUint8(o++, clamp(r.place, 0, 255))
-    v.setUint8(o++, 0)
+    v.setUint8(o++, Math.round(clamp(r.autoReset / 5.1, 0, 1) * 255))
   }
   return new Uint8Array(buf)
 }
@@ -249,14 +249,14 @@ export function decodeSnapshot(data: Uint8Array): SnapshotPacket | null {
     const lap = v.getUint8(o++)
     const nextGate = v.getUint8(o++)
     const place = v.getUint8(o++)
-    o++
+    const autoReset = (v.getUint8(o++) / 255) * 5.1
     racers.push({
       x: rx, y: ry, z: rz, heading: rHeading, speed: rSpeed, slide: rSlide, raceTime,
       steer: rSteer, turnRate: rTurnRate, driftSide: rDriftSide,
       grounded: (flags & 1) !== 0, bot: (flags & 2) !== 0, finished: (flags & 4) !== 0,
       offTrack: (flags & 8) !== 0, missed: (flags & 16) !== 0, wrongWay: (flags & 32) !== 0,
       boostTime: rBoost, bounce: rBounce, groundPitch: rPitch, groundRoll: rRoll,
-      lap, nextGate, place,
+      lap, nextGate, place, autoReset,
     })
   }
   return { serverTick, lastAckTick, countdownTicks, dnfTicks, myIndex, owner, racers }

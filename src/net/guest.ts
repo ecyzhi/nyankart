@@ -162,7 +162,7 @@ export class RaceGuest {
         x: gp.x, y: course.tuning.hull.centreHeight, z: gp.z, heading: gp.heading,
         speed: 0, slide: 0, steer: 0, turnRate: 0, driftSide: 0,
         grounded: true, bot: slot.bot, finished: false, offTrack: false, missed: false, wrongWay: false,
-        boostTime: 0, bounce: 0, groundPitch: 0, groundRoll: 0, lap: 0, nextGate: 0, place: slot.slot + 1, raceTime: 0,
+        boostTime: 0, bounce: 0, groundPitch: 0, groundRoll: 0, lap: 0, nextGate: 0, place: slot.slot + 1, raceTime: 0, autoReset: 0,
       }
     })
     this.lastServerTick = -1

@@ -119,7 +119,7 @@ export function drawMap(canvas: HTMLCanvasElement, track: TrackPlan, size: numbe
 export interface HudRacer {
   cat: string; x: number; z: number
   place: number; lap: number; nextGate: number; raceTime: number; lastLap: number
-  finished: boolean; offTrack: boolean; missed: boolean; wrongWay: boolean
+  finished: boolean; offTrack: boolean; missed: boolean; wrongWay: boolean; autoReset: number
 }
 
 export interface HudState {
@@ -817,9 +817,19 @@ export class UI {
       const r = state.racers[i]
       dot(this.dots[i + 1], !!r, r?.x, r?.z, r ? this.lookById(r.cat).mapColor : '', i === state.meIndex)
     }
-    text('count', racing && state.countdown > 0 ? String(Math.ceil(state.countdown - 1e-9)) : '')
+    const countEl = el('count')
+    const startCount = racing && state.countdown > 0
+    const resetting = racing && state.countdown <= 0 && !me.finished && me.autoReset > 0
+    const resetSec = resetting ? Math.ceil(me.autoReset - 1e-9) : 0
+    countEl.classList.toggle('reset', resetting)
+    text('count', startCount ? String(Math.ceil(state.countdown - 1e-9)) : resetting ? String(resetSec) : '')
+    const resetNote = me.wrongWay
+      ? `Wrong way! Resetting in ${resetSec}…`
+      : me.missed
+        ? `Missed a checkpoint! Resetting in ${resetSec}…`
+        : `Off track! Resetting in ${resetSec}…`
     const missedText = touchActive ? 'You missed a checkpoint: tap ↺' : 'You missed a checkpoint: press R'
-    text('note', me.wrongWay && racing ? 'Wrong way!' : racing && state.countdown <= 0 && me.offTrack && !me.finished ? 'Follow the white dot on the map' : racing && me.missed ? missedText : note)
+    text('note', resetting ? resetNote : me.wrongWay && racing ? 'Wrong way!' : racing && state.countdown <= 0 && me.offTrack && !me.finished ? 'Follow the white dot on the map' : racing && me.missed ? missedText : note)
   }
 
   results(race: Race, me: Racer, records: Records, record: boolean) {

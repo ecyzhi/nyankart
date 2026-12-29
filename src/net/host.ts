@@ -528,7 +528,7 @@ export class RaceHost {
       offTrack: r.offTrack, missed: r.missed, wrongWay: r.wrongWayTime > 0.8,
       boostTime: r.kart.boostTime, bounce: r.kart.bounce,
       groundPitch: r.kart.groundPitch, groundRoll: r.kart.groundRoll,
-      lap: r.lap, nextGate: r.nextGate, place: r.place, raceTime: r.raceTime,
+      lap: r.lap, nextGate: r.nextGate, place: r.place, raceTime: r.raceTime, autoReset: r.autoReset,
     }))
     const countdownTicks = Math.round(race.countdown / STEP)
     for (const g of this.guests.values()) {

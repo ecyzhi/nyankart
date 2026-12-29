@@ -98,6 +98,27 @@ test('driving the wrong way is noticed', () => {
   r.kart.heading += Math.PI
   run(race, 1.6, FULL)
   assert.ok(r.wrongWayTime > 0.8)
+  assert.ok(r.autoReset > 0 && r.autoReset < 3, `countdown running: ${r.autoReset}`)
+})
+
+test('auto-resets to the last checkpoint after 3 seconds off track or going the wrong way', () => {
+  const race = createRace(course, entries(false).slice(0, 1), 'race', 'normal', 1), r = race.racers[0]
+  run(race, 3.1)
+  // Move sideways off the start straight into the room: countdown starts at 3 s and cancels if back on track.
+  const onRoad = { x: r.kart.x, z: r.kart.z }
+  r.kart.z -= 18
+  run(race, 1.2)
+  assert.ok(r.offTrack && r.autoReset > 1.5 && r.autoReset < 2.2, `offTrack=${r.offTrack} autoReset=${r.autoReset}`)
+  r.kart.z = onRoad.z
+  run(race, 0.1)
+  assert.equal(r.autoReset, 0, 'returning to the track cancels the countdown')
+
+  // Stay off track for the full 3 seconds -> automatic reset puts the kart back and emits reset.
+  r.kart.z -= 18
+  const events = run(race, 3.1)
+  assert.ok(events.some(e => e.type === 'reset' && e.racer === 0), 'auto-reset emitted reset event')
+  assert.equal(r.autoReset, 0)
+  assert.ok(Math.hypot(r.kart.x - r.respawn.x, r.kart.z - r.respawn.z) < 0.2)
 })
 
 test('a parked kart in the way is driven round or pushed, never a dead end', () => {
