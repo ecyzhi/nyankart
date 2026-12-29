@@ -6,6 +6,7 @@ import { catGlow } from './game/fur.ts'
 import { Gates } from './game/gates.ts'
 import { Controls } from './game/input.ts'
 import { type CatLook, type KartView, loadKarts } from './game/kartView.ts'
+import type { MusicCatalog } from './game/music.ts'
 import { loadRooms } from './game/room.ts'
 import { Sound } from './game/sound.ts'
 import { Stats } from './game/stats.ts'
@@ -97,10 +98,11 @@ async function main() {
   const sharpness = Math.min(mobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
 
   let loaded = 0
-  const jobs = 7, step = <T>(p: Promise<T>) => p.then(v => { el('loading-bar').style.transform = `scaleX(${++loaded / jobs})`; return v })
+  const jobs = 8, step = <T>(p: Promise<T>) => p.then(v => { el('loading-bar').style.transform = `scaleX(${++loaded / jobs})`; return v })
   const tuningJob = step(json<KartTuning>('data/kart.json')), catsJob = step(json<{ cats: CatLook[] }>('data/cats.json'))
-  const [tuning, { cats }, { tracks }, solidProps, room, { views, furs }] = await Promise.all([
-    tuningJob, catsJob, step(json<{ tracks: TrackPlan[] }>('data/tracks.json')), step(Promise.all(['props', 'common'].map(n => bytes(`models/${n}.glb`).then(readParts))).then(a => a.flat())), step(loadRooms(sharpness)),
+  const musicJob = step(json<MusicCatalog>('data/music.json').catch((): MusicCatalog => ({ menu: null, tracks: [] })))
+  const [tuning, { cats }, { tracks }, musicCatalog, solidProps, room, { views, furs }] = await Promise.all([
+    tuningJob, catsJob, step(json<{ tracks: TrackPlan[] }>('data/tracks.json')), musicJob, step(Promise.all(['props', 'common'].map(n => bytes(`models/${n}.glb`).then(readParts))).then(a => a.flat())), step(loadRooms(sharpness)),
     step(Promise.all([tuningJob, catsJob]).then(([t, c]) => loadKarts(c.cats, t, sharpness, mobile))),
   ])
 
@@ -253,7 +255,7 @@ async function main() {
     if (!profile.dynamicShadows && (shadowChanged || !sun.shadow.map)) renderer.shadowMap.needsUpdate = true
     chase.speed = s.cameraSpeed
     chase.viewWidth = s.viewWidth
-    sound.volumes = { master: s.master, engine: s.engine, effects: s.effects }
+    sound.volumes = { master: s.master, music: s.music, engine: s.engine, effects: s.effects }
     resize()
   }
   apply(settings)
@@ -433,6 +435,7 @@ async function main() {
             driveTime = noteTime = 0
             prepareOnlineViews(host.raceEntries, hostIndex)
             ui.setPauseOnline(true)
+            sound.setMusicMode('track', { fresh: true, duck: false })
             go('drive')
             sound.play('race_beep')
             ticker.start(stepHost, 16)
@@ -500,6 +503,7 @@ async function main() {
           driveTime = noteTime = 0
           prepareOnlineViews(guest.entries, myIndex)
           ui.setPauseOnline(true)
+          sound.setMusicMode('track', { fresh: true, duck: false })
           go('drive')
           sound.play('race_beep')
         },
@@ -533,6 +537,7 @@ async function main() {
     }
     ui.setPauseOnline(false)
     setUp(mode, mode === 'race' && settings.rivals !== 'none')
+    sound.setMusicMode('track', { fresh: true, duck: false })
     go('drive')
     if (mode === 'race') sound.play('race_beep')
   }
@@ -540,6 +545,13 @@ async function main() {
     ui.go(screen)
     controls.release()
     syncMobileState()
+    if (screen === 'menu' || screen === 'choose' || screen === 'tracks' || screen === 'multi-screen' || screen === 'lobby') {
+      sound.setMusicMode('menu', { duck: false })
+    } else if (screen === 'pause') {
+      sound.setMusicDuck(true)
+    } else if (screen === 'drive' || screen === 'results') {
+      sound.setMusicDuck(false)
+    }
   }
   function toMenu() {
     if (touch.isEditing) touch.closeEditor(false)
@@ -550,6 +562,7 @@ async function main() {
   }
   function back() {
     if (touch.isEditing) touch.closeEditor(false)
+    else if (ui.isMusicListOpen) ui.closeMusicList()
     else if (ui.fsHelpOpen) ui.closeFsHelp()
     else if (ui.controlsOpen) ui.closeControls()
     else if (ui.settingsOpen) ui.closeSettings()
@@ -695,8 +708,15 @@ async function main() {
       if (touch.isEditing) touch.closeEditor(false)
       else toMenu()
     },
+    musicToggle: () => sound.toggleMusicPause(),
+    musicPrev: () => sound.prevTrack(),
+    musicNext: () => sound.nextTrack(),
+    musicSelect: id => sound.selectTrack(id),
   })
   uiRef = ui
+  ui.setMusicTracks(musicCatalog.tracks)
+  sound.setMusicCatalog(musicCatalog)
+  sound.onMusicChange(snap => ui.showMusic(snap))
   touch.onTiltStatus(status => ui.setTiltStatus(status))
   syncMobileState()
 
@@ -778,6 +798,7 @@ async function main() {
     const touchActive = wantsTouch()
     const pressed = controls.frame(dt, lastMeKart, tuning)
     if (pressed.mute) sound.toggle()
+    if (pressed.nextMusic) sound.nextTrack()
     if (pressed.back) back()
     if (pressed.stats) ui.toggleDiagnostics()
     if (ui.menuOpen && !touch.isEditing) {
@@ -884,7 +905,7 @@ async function main() {
     stats.update(settings.diagnostics, elapsed, performance.now() - begun, { width: canvas.width, height: canvas.height, quality: settings.quality, triangles, calls }, statsMe)
   }
 
-  if (import.meta.env.DEV) Object.assign(window, { nyankart: { get race() { return session?.role === 'host' ? session.host.currentRace : race }, get session() { return session }, renderer, scene, camera: chase.camera, ui, views, touch, controls } })
+  if (import.meta.env.DEV) Object.assign(window, { nyankart: { get race() { return session?.role === 'host' ? session.host.currentRace : race }, get session() { return session }, renderer, scene, camera: chase.camera, ui, views, touch, controls, sound } })
   toMenu()
   for (const v of views.values()) v.root.visible = true // so that all their materials are ready before the first race
   chase.showcase(race!.racers[0].kart, false, 0, STEP)

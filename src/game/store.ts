@@ -9,7 +9,7 @@ export interface Settings {
   rivalCount: string
   quality: 'low' | 'medium' | 'high'
   /** 0-1 */
-  master: number; engine: number; effects: number; cameraSpeed: number; viewWidth: number
+  master: number; music: number; engine: number; effects: number; cameraSpeed: number; viewWidth: number
   hints: boolean; diagnostics: boolean
   /** Whether the F3 diagnostic overlay sits along the top or bottom edge. */
   diagnosticsPos: 'top' | 'bottom'
@@ -46,7 +46,7 @@ export function defaultQuality(touch = isTouchDevice()): Settings['quality'] {
 export function defaultSettings(touch = isTouchDevice()): Settings {
   return {
     cat: 'grey', track: 'living', playerName: '', rivals: 'normal', rivalCount: '5',
-    quality: defaultQuality(touch), master: 1, engine: 1, effects: 1, cameraSpeed: 0.5, viewWidth: 0.5,
+    quality: defaultQuality(touch), master: 1, music: 0.75, engine: 1, effects: 1, cameraSpeed: 0.5, viewWidth: 0.5,
     hints: !touch, diagnostics: false, diagnosticsPos: 'top',
     touchMode: 'auto', controlScheme: 'arrows', autoAccelerate: true,
     steerSensitivity: 0.5, flipControls: false, touchOpacity: 0.85, touchLayout: {},
@@ -83,6 +83,10 @@ export function sanitizeSettings(saved: unknown, defaults: Settings = defaultSet
   if (!VALID_DIAGNOSTICS_POS.has(result.diagnosticsPos)) result.diagnosticsPos = defaults.diagnosticsPos
   if (!VALID_TOUCH_MODE.has(result.touchMode)) result.touchMode = defaults.touchMode
   if (!VALID_SCHEME.has(result.controlScheme)) result.controlScheme = defaults.controlScheme
+  result.master = clamp(Number.isFinite(result.master) ? result.master : defaults.master, 0, 1)
+  result.music = clamp(Number.isFinite(result.music) ? result.music : defaults.music, 0, 1)
+  result.engine = clamp(Number.isFinite(result.engine) ? result.engine : defaults.engine, 0, 1)
+  result.effects = clamp(Number.isFinite(result.effects) ? result.effects : defaults.effects, 0, 1)
   result.steerSensitivity = clamp(Number.isFinite(result.steerSensitivity) ? result.steerSensitivity : defaults.steerSensitivity, 0, 1)
   result.touchOpacity = clamp(Number.isFinite(result.touchOpacity) ? result.touchOpacity : defaults.touchOpacity, 0.25, 1)
   result.touchLayout = sanitizeLayout(raw.touchLayout)

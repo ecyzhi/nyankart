@@ -22,9 +22,34 @@
       <div id="net-pill" class="glass" hidden></div>
       <div id="count" role="status"></div>
       <div id="note" role="status"></div>
-      <div id="keys" class="glass"><span><b>W S</b> drive</span><span><b>A D</b> steer</span><span><b>Space</b> drift</span><span><b>Q E</b> look round</span><span><b>C</b> see the cat</span><span><b>R</b> back on track</span><span><b>M</b> sound</span><span><b>Esc</b> menu</span></div>
+      <div id="keys" class="glass"><span><b>W S</b> drive</span><span><b>A D</b> steer</span><span><b>Space</b> drift</span><span><b>Q E</b> look round</span><span><b>C</b> see the cat</span><span><b>R</b> back on track</span><span><b>M</b> sound</span><span><b>N</b> next song</span><span><b>Esc</b> menu</span></div>
       <div id="speed" class="glass"><span><strong id="kmh">0.0</strong> km/h</span><div class="bar"><i id="boost-bar"></i></div><small id="boost-text"></small></div>
     </div>
+
+    <aside id="music-pill" class="music-pill in-menu" aria-label="Music player" hidden>
+      <div class="music-main">
+        <button type="button" id="music-info" class="music-info" aria-haspopup="listbox" aria-expanded="false" title="Current song">
+          <span class="music-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="music-text">
+            <small id="music-meta">Menu BGM</small>
+            <strong id="music-title">Purrfect Menu</strong>
+          </span>
+        </button>
+        <div class="music-btns">
+          <button type="button" class="music-btn" data-music-prev aria-label="Previous song" title="Previous song" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" fill="currentColor"/></svg>
+          </button>
+          <button type="button" class="music-btn" data-music-toggle aria-label="Pause music" title="Play or pause music">
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+          </button>
+          <button type="button" class="music-btn" data-music-next aria-label="Next song (N)" title="Next song (N)" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" fill="currentColor"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="music-list" class="music-list" role="listbox" aria-label="Track music" hidden></div>
+    </aside>
 
     <div id="touch-hud" hidden></div>
 
@@ -158,6 +183,25 @@
           <h2 id="pause-title">Paused</h2>
           <p id="pause-note" hidden>Online race keeps running while this menu is open.</p>
         </div>
+        <div id="pause-music" class="pause-music" hidden>
+          <span class="music-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+          <div class="pause-music-text">
+            <small id="pause-music-meta">Track music</small>
+            <strong id="pause-music-title"></strong>
+          </div>
+          <div class="music-btns">
+            <button type="button" class="music-btn" data-music-prev aria-label="Previous song" title="Previous song">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" fill="currentColor"/></svg>
+            </button>
+            <button type="button" class="music-btn" data-music-toggle aria-label="Pause music" title="Play or pause music">
+              <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>
+              <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+            </button>
+            <button type="button" class="music-btn" data-music-next aria-label="Next song" title="Next song">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" fill="currentColor"/></svg>
+            </button>
+          </div>
+        </div>
         <div class="pause-grid">
           <button type="button" id="resume" class="main">Keep driving</button>
           <button type="button" id="restart">Start again</button>
@@ -275,6 +319,7 @@
             <h3>Sound</h3>
             <div class="settings-group">
               <label>Everything <input name="master" type="range" min="0" max="100" step="5" /><output></output></label>
+              <label>Music <input name="music" type="range" min="0" max="100" step="5" /><output></output></label>
               <label>Engine <input name="engine" type="range" min="0" max="100" step="5" /><output></output></label>
               <label>Tyres and menus <input name="effects" type="range" min="0" max="100" step="5" /><output></output></label>
             </div>

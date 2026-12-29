@@ -26,8 +26,8 @@ Then open the address it prints. `npm test` checks the driving, tracks, races, t
 |---|---|
 | `assets/models` | `kart`, `cat`, `cat_wear`, `cat_fur`, `room` and `room_collision` (living room), `room_kitchen`, `room_bedroom`, `room_attic`, `props`, `common` (GLB) |
 | `assets/textures` | Painted coats and eyes for the cats, coat masks for a fur shader, tiling room surfaces |
-| `assets/data` | `tracks` (all tracks), `track` (living room route), `kart` (driving values), `cats` (colours, skill), `surfaces` (room material recipes) |
-| `assets/ui`, `assets/sounds` | Logo, portraits, track map; engine, skid, race and menu sounds |
+| `assets/data` | `tracks` (all tracks), `track` (living room route), `kart` (driving values), `cats` (colours, skill), `surfaces` (room material recipes), `music` (menu & track playlist) |
+| `assets/ui`, `assets/sounds`, `assets/music` | Logo, portraits, track map; engine, skid, race and menu sounds; compressed menu & racing music (packed from `raw/music` by `node tools/pack_music.mjs`) |
 | `tools` | Scripts that build and pack rooms, props and track data. Blender writes full-size models to `raw`, which git ignores |
 
 ## Using the models

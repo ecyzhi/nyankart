@@ -5,7 +5,7 @@ import type { TouchController } from './touch.ts'
 /** How the camera was moved since the last frame: degrees, and steps of zoom. */
 export interface Look { yaw: number; pitch: number; zoom: number; flip: boolean }
 
-const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyQ', 'KeyE', 'KeyC', 'KeyR', 'KeyM', 'Escape', 'KeyP', 'F3'])
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyQ', 'KeyE', 'KeyC', 'KeyR', 'KeyM', 'KeyN', 'Escape', 'KeyP', 'F3'])
 
 /** Keyboard, mouse, gamepad and touch controls, all feeding the same KartInput. */
 export class Controls {
@@ -105,7 +105,7 @@ export class Controls {
   }
 
   /** Camera movement and single presses. Call once a frame. */
-  frame(dt: number, kart?: KartState, tuning?: KartTuning): { look: Look; reset: boolean; mute: boolean; back: boolean; stats: boolean; menuStep: number; menuPress: boolean } {
+  frame(dt: number, kart?: KartState, tuning?: KartTuning): { look: Look; reset: boolean; mute: boolean; nextMusic: boolean; back: boolean; stats: boolean; menuStep: number; menuPress: boolean } {
     const pad = this.pad(), now = pad?.buttons.map(b => b.pressed) ?? [], hit = (i: number) => !!now[i] && !this.padHeld[i]
     const axis = (i: number) => { const v = pad?.axes[i] ?? 0; return Math.abs(v) > 0.15 ? v : 0 }
     const turn = (this.held.has('KeyE') ? 1 : 0) - (this.held.has('KeyQ') ? 1 : 0)
@@ -119,6 +119,7 @@ export class Controls {
       },
       reset: this.pressed.has('KeyR') || hit(3) || !!touch?.reset,
       mute: this.pressed.has('KeyM'),
+      nextMusic: this.pressed.has('KeyN'),
       stats: this.pressed.has('F3'),
       back: this.pressed.has('Escape') || this.pressed.has('KeyP') || hit(9) || (!this._driving && hit(1)) || !!touch?.pause,
       menuStep: (hit(13) || hit(15) ? 1 : 0) - (hit(12) || hit(14) ? 1 : 0),

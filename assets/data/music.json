@@ -1,0 +1,53 @@
+{
+  "about": "Made by tools/pack_music.mjs from raw/music. Purrfect Menu plays in menus; the rest play on tracks.",
+  "menu": {
+    "id": "purrfect_menu",
+    "title": "Purrfect Menu",
+    "file": "music/purrfect_menu.mp3",
+    "duration": 105
+  },
+  "tracks": [
+    {
+      "id": "beachside_grand_prix",
+      "title": "Beachside Grand Prix",
+      "file": "music/beachside_grand_prix.mp3",
+      "duration": 104.4
+    },
+    {
+      "id": "bubbly_speedway",
+      "title": "Bubbly Speedway",
+      "file": "music/bubbly_speedway.mp3",
+      "duration": 178.8
+    },
+    {
+      "id": "purr_lap",
+      "title": "Purr Lap",
+      "file": "music/purr_lap.mp3",
+      "duration": 163
+    },
+    {
+      "id": "seaside_drift",
+      "title": "Seaside Drift",
+      "file": "music/seaside_drift.mp3",
+      "duration": 163.3
+    },
+    {
+      "id": "shibuya_dash",
+      "title": "Shibuya Dash",
+      "file": "music/shibuya_dash.mp3",
+      "duration": 222.3
+    },
+    {
+      "id": "sunset_kartway",
+      "title": "Sunset Kartway",
+      "file": "music/sunset_kartway.mp3",
+      "duration": 186.2
+    },
+    {
+      "id": "whisker_raceway",
+      "title": "Whisker Raceway",
+      "file": "music/whisker_raceway.mp3",
+      "duration": 137.8
+    }
+  ]
+}

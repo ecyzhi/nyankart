@@ -3,6 +3,7 @@ import type { Race, Racer } from '../sim/race.ts'
 import type { KartState, KartTuning, RivalLevel, TrackPlan } from '../sim/types.ts'
 import { url } from './files.ts'
 import type { CatLook } from './kartView.ts'
+import type { MusicSnapshot, MusicTrack } from './music.ts'
 import { defaultSettings, isTouchDevice, type Records, type Settings } from './store.ts'
 import type { TiltStatus } from './touch.ts'
 import { CONTROL_SCHEMES, type ControlScheme, mirrorLayout } from './touchLayout.ts'
@@ -141,6 +142,16 @@ export interface Actions {
   toggleFullscreen(): void
   rotateFullscreen(): void
   rotateExit(): void
+  musicToggle(): void
+  musicPrev(): void
+  musicNext(): void
+  musicSelect(id: string): void
+}
+
+/** Formats seconds as m:ss for the track picker. */
+function songLength(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
 /** The menus and the race display. They only show things and pass clicks on; the rules live elsewhere. */
@@ -160,6 +171,11 @@ export class UI {
   private controlsReturnToSettings = false
   private lobbyMyName = ''
   private tiltStatus: TiltStatus = 'idle'
+  private musicListOpen = false
+  private hasMusic = false
+  private lastMusicChange = -1
+  private musicSnap: MusicSnapshot | null = null
+  private musicFreshTimer: number | null = null
   private readonly act: Actions
 
   constructor(cats: CatLook[], tracks: TrackPlan[], track: TrackPlan, settings: Settings, act: Actions) {
@@ -176,6 +192,21 @@ export class UI {
     on('fs-help-done', () => this.closeFsHelp())
     on('rotate-lock', act.rotateFullscreen)
     on('rotate-menu', act.rotateExit)
+
+    const blurIfDriving = (e: Event) => { if (this.screen === 'drive') (e.currentTarget as HTMLElement | null)?.blur() }
+    for (const b of document.querySelectorAll('[data-music-toggle]')) b.addEventListener('click', e => { act.musicToggle(); blurIfDriving(e) })
+    for (const b of document.querySelectorAll('[data-music-prev]')) b.addEventListener('click', e => { act.musicPrev(); blurIfDriving(e) })
+    for (const b of document.querySelectorAll('[data-music-next]')) b.addEventListener('click', e => { act.musicNext(); blurIfDriving(e) })
+    el('music-info').addEventListener('click', e => {
+      if (this.musicSnap?.mode !== 'track' || el('music-list').childElementCount === 0) return
+      this.setMusicListOpen(!this.musicListOpen)
+      blurIfDriving(e)
+    })
+    document.addEventListener('pointerdown', e => {
+      if (!this.musicListOpen) return
+      if (e.target instanceof Element && e.target.closest('#music-pill')) return
+      this.setMusicListOpen(false)
+    })
 
     const nameInput = el<HTMLInputElement>('player-name')
     const lobbyNameInput = el<HTMLInputElement>('lobby-name')
@@ -257,7 +288,7 @@ export class UI {
         act.settings(this.settings)
       })
     document.addEventListener('focusin', e => { if (e.target instanceof HTMLButtonElement && this.screen !== 'drive') act.sound('ui_move') })
-    document.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('button:not(.touch-btn)')) act.sound('ui_click') })
+    document.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('button:not(.touch-btn, .music-btn, .music-info, .music-item)')) act.sound('ui_click') })
     document.addEventListener('keydown', e => {
       const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key], at = document.activeElement
       if (!step || !this.menuOpen || this.editingLayout) return
@@ -401,10 +432,18 @@ export class UI {
 
   go(screen: Screen) {
     this.screen = screen
+    this.setMusicListOpen(false)
     for (const s of ['menu', 'choose', 'tracks', 'multi-screen', 'lobby', 'pause', 'results'] as const) show(s, s === screen && !this.editingLayout)
     show('hud', (screen === 'drive' || screen === 'pause') && !this.editingLayout)
+    this.syncMusicVisibility()
     if (screen === 'drive') (document.activeElement as HTMLElement | null)?.blur()
-    else if (!this.editingLayout) this.focusSafe(el(screen).querySelector<HTMLElement>(screen === 'choose' || screen === 'tracks' ? '[aria-pressed=true]' : 'button.main:not(:disabled), button:not(:disabled)'))
+    else if (!this.editingLayout) {
+      const panel = el(screen)
+      const target = screen === 'choose' || screen === 'tracks'
+        ? panel.querySelector<HTMLElement>('[aria-pressed=true]')
+        : (panel.querySelector<HTMLElement>('button.main:not(:disabled)') ?? panel.querySelector<HTMLElement>('button:not(:disabled)'))
+      this.focusSafe(target)
+    }
   }
 
   openSettings() {
@@ -460,9 +499,115 @@ export class UI {
 
   setLayoutEditing(editing: boolean) {
     this.editingLayout = editing
+    this.setMusicListOpen(false)
     show('controls-modal', !editing && this.controlsOpen)
     for (const s of ['menu', 'choose', 'tracks', 'multi-screen', 'lobby', 'pause', 'results'] as const) show(s, !editing && s === this.screen)
     show('hud', !editing && (this.screen === 'drive' || this.screen === 'pause'))
+    this.syncMusicVisibility()
+  }
+
+  get isMusicListOpen() { return this.musicListOpen }
+
+  closeMusicList() { this.setMusicListOpen(false) }
+
+  private setMusicListOpen(open: boolean) {
+    this.musicListOpen = open
+    show('music-list', open)
+    el('music-pill').classList.toggle('open', open)
+    el('music-info').setAttribute('aria-expanded', String(open))
+  }
+
+  private syncMusicVisibility() {
+    const pill = el('music-pill')
+    const inMenu = this.screen === 'menu' || this.screen === 'choose' || this.screen === 'tracks' || this.screen === 'multi-screen' || this.screen === 'lobby'
+    const visible = this.hasMusic && !this.editingLayout && (inMenu || this.screen === 'drive')
+    pill.hidden = !visible
+    pill.classList.toggle('in-menu', inMenu)
+    pill.classList.toggle('in-drive', !inMenu)
+  }
+
+  setMusicTracks(tracks: readonly MusicTrack[]) {
+    const list = el('music-list')
+    list.replaceChildren()
+    tracks.forEach((t, i) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'music-item'
+      btn.role = 'option'
+      btn.dataset.songId = t.id
+      btn.setAttribute('aria-selected', 'false')
+      const num = Object.assign(document.createElement('span'), { className: 'item-num', textContent: String(i + 1) })
+      const title = Object.assign(document.createElement('span'), { textContent: t.title })
+      const len = Object.assign(document.createElement('small'), { textContent: songLength(t.duration) })
+      btn.append(num, title, len)
+      btn.addEventListener('click', () => {
+        this.act.musicSelect(t.id)
+        this.setMusicListOpen(false)
+        if (this.screen === 'drive') btn.blur()
+      })
+      list.append(btn)
+    })
+  }
+
+  showMusic(snap: MusicSnapshot) {
+    this.musicSnap = snap
+    this.hasMusic = Boolean(snap.track)
+    this.syncMusicVisibility()
+    const pauseBox = el('pause-music')
+    if (!snap.track) {
+      pauseBox.hidden = true
+      return
+    }
+    const isTrack = snap.mode === 'track'
+    const meta = snap.locked
+      ? (isTouchDevice() ? 'Tap for music' : 'Click for music')
+      : snap.muted
+        ? 'Muted'
+        : snap.paused
+          ? 'Paused'
+          : isTrack
+            ? `Track ${snap.index} / ${snap.total}`
+            : 'Menu BGM'
+
+    text('music-title', snap.track.title)
+    text('music-meta', meta)
+    text('pause-music-title', snap.track.title)
+    text('pause-music-meta', snap.muted ? 'Muted' : snap.paused ? 'Paused' : isTrack ? `Track ${snap.index} / ${snap.total}` : 'Menu BGM')
+    pauseBox.hidden = !isTrack
+
+    const pausedVisual = !snap.playing
+    for (const box of [el('music-pill'), pauseBox]) {
+      box.classList.toggle('is-playing', snap.playing)
+      box.classList.toggle('is-paused', pausedVisual)
+    }
+    for (const btn of document.querySelectorAll<HTMLElement>('[data-music-toggle]')) {
+      btn.setAttribute('aria-label', snap.playing ? 'Pause music' : 'Play music')
+    }
+    for (const btn of document.querySelectorAll<HTMLElement>('#music-pill [data-music-prev], #music-pill [data-music-next]')) {
+      btn.hidden = !isTrack || snap.total <= 1
+    }
+    const infoBtn = el('music-info')
+    const canPick = isTrack && snap.total > 1
+    infoBtn.classList.toggle('can-pick', canPick)
+    infoBtn.title = canPick ? `${snap.track.title} — click to pick song` : snap.track.title
+    if (!canPick && this.musicListOpen) this.setMusicListOpen(false)
+
+    for (const item of document.querySelectorAll<HTMLElement>('#music-list [data-song-id]')) {
+      item.setAttribute('aria-selected', String(item.dataset.songId === snap.track.id))
+    }
+
+    if (snap.changeId !== this.lastMusicChange) {
+      this.lastMusicChange = snap.changeId
+      const pill = el('music-pill')
+      pill.classList.remove('fresh')
+      void pill.offsetWidth
+      pill.classList.add('fresh')
+      if (this.musicFreshTimer !== null) clearTimeout(this.musicFreshTimer)
+      this.musicFreshTimer = setTimeout(() => {
+        pill.classList.remove('fresh')
+        this.musicFreshTimer = null
+      }, 4200) as unknown as number
+    }
   }
 
   setRotateOverlay(visible: boolean, note: string, canLock: boolean) {
