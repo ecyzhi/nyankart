@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nyankart Extracted UI Assets Preview (62)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 28px 48px;
+      background: #14171f;
+      color: #f4eee4;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #2b3242;
+    }
+    h1 { margin: 0; font-size: 22px; }
+    header p { margin: 0; color: #9aa7bf; font-size: 13px; }
+    section { margin-bottom: 30px; }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #ffd86b;
+    }
+    h2 small { color: #8c9bb5; font-weight: 500; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      margin: 0;
+      background: #1c212d;
+      border: 1px solid #2d3547;
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .stage {
+      height: 180px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #242936;
+      background-image:
+        linear-gradient(45deg, #1b1f2a 25%, transparent 25%),
+        linear-gradient(-45deg, #1b1f2a 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1b1f2a 75%),
+        linear-gradient(-45deg, transparent 75%, #1b1f2a 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+    .stage img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+      outline: 1px dashed rgba(255, 216, 107, 0.22);
+    }
+    figcaption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      font-size: 12px;
+      border-top: 1px solid #2b3242;
+      background: #171b25;
+    }
+    code {
+      color: #f7f0e2;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    figcaption span {
+      color: #8c9bb5;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Nyankart Extracted UI Assets (62 PNGs)</h1>
+    <p>Extracted from transparent <code>menu-sheet.png</code> &amp; <code>hud-sheet.png</code> into <code>public/assets/ui/</code>. Faint yellow dashed outline marks exact trimmed PNG bounds.</p>
+  </header>
+  <section>
+    <h2>Menu — Branding &amp; Buttons <small>(8)</small></h2>
+    <div class="grid">
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/logo.png" alt="logo.png"></div>
+        <figcaption><code>logo.png</code><span>629 × 200</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/badge-room.png" alt="badge-room.png"></div>
+        <figcaption><code>badge-room.png</code><span>642 × 177</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-play.png" alt="btn-play.png"></div>
+        <figcaption><code>btn-play.png</code><span>644 × 181</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-start-race.png" alt="btn-start-race.png"></div>
+        <figcaption><code>btn-start-race.png</code><span>666 × 153</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-settings.png" alt="btn-settings.png"></div>
+        <figcaption><code>btn-settings.png</code><span>312 × 127</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-main-menu.png" alt="btn-main-menu.png"></div>
+        <figcaption><code>btn-main-menu.png</code><span>310 × 127</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-copy-link.png" alt="btn-copy-link.png"></div>
+        <figcaption><code>btn-copy-link.png</code><span>367 × 127</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-fullscreen.png" alt="btn-fullscreen.png"></div>
+        <figcaption><code>btn-fullscreen.png</code><span>313 × 128</span></figcaption>
+      </figure>
+    </div>
+  </section>
+  <section>
+    <h2>Menu — Inputs, Music &amp; Lobby Slots <small>(8)</small></h2>
+    <div class="grid">
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/input-join-code.png" alt="input-join-code.png"></div>
+        <figcaption><code>input-join-code.png</code><span>594 × 105</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/pill-bgm-menu.png" alt="pill-bgm-menu.png"></div>
+        <figcaption><code>pill-bgm-menu.png</code><span>450 × 128</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/select-track.png" alt="select-track.png"></div>
+        <figcaption><code>select-track.png</code><span>400 × 105</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/select-bot.png" alt="select-bot.png"></div>
+        <figcaption><code>select-bot.png</code><span>381 × 105</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/toggle-auto-reset.png" alt="toggle-auto-reset.png"></div>
+        <figcaption><code>toggle-auto-reset.png</code><span>255 × 104</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/pill-player-count.png" alt="pill-player-count.png"></div>
+        <figcaption><code>pill-player-count.png</code><span>261 × 63</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/slot-player-host.png" alt="slot-player-host.png"></div>
+        <figcaption><code>slot-player-host.png</code><span>885 × 111</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/slot-player-empty.png" alt="slot-player-empty.png"></div>
+        <figcaption><code>slot-player-empty.png</code><span>867 × 98</span></figcaption>
+      </figure>
+    </div>
+  </section>
+  <section>
+    <h2>Menu — Character Cards <small>(6)</small></h2>
+    <div class="grid">
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/card-grey.png" alt="card-grey.png"></div>
+        <figcaption><code>card-grey.png</code><span>243 × 292</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/card-ginger.png" alt="card-ginger.png"></div>
+        <figcaption><code>card-ginger.png</code><span>242 × 292</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/card-ragdoll-selected.png" alt="card-ragdoll-selected.png"></div>
+        <figcaption><code>card-ragdoll-selected.png</code><span>280 × 346</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/card-calico.png" alt="card-calico.png"></div>
+        <figcaption><code>card-calico.png</code><span>243 × 293</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/card-tuxedo.png" alt="card-tuxedo.png"></div>
+        <figcaption><code>card-tuxedo.png</code><span>246 × 292</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/card-snow.png" alt="card-snow.png"></div>
+        <figcaption><code>card-snow.png</code><span>243 × 292</span></figcaption>
+      </figure>
+    </div>
+  </section>
+  <section>
+    <h2>Menu — Standalone Cat Portraits <small>(6)</small></h2>
+    <div class="grid">
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/cat-grey.png" alt="cat-grey.png"></div>
+        <figcaption><code>cat-grey.png</code><span>176 × 149</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/cat-ginger.png" alt="cat-ginger.png"></div>
+        <figcaption><code>cat-ginger.png</code><span>178 × 149</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/cat-ragdoll.png" alt="cat-ragdoll.png"></div>
+        <figcaption><code>cat-ragdoll.png</code><span>166 × 132</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/cat-calico.png" alt="cat-calico.png"></div>
+        <figcaption><code>cat-calico.png</code><span>176 × 148</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/cat-tuxedo.png" alt="cat-tuxedo.png"></div>
+        <figcaption><code>cat-tuxedo.png</code><span>177 × 148</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/cat-snow.png" alt="cat-snow.png"></div>
+        <figcaption><code>cat-snow.png</code><span>177 × 148</span></figcaption>
+      </figure>
+    </div>
+  </section>
+  <section>
+    <h2>HUD — Utility, BGM, Minimap &amp; Gauges <small>(10)</small></h2>
+    <div class="grid">
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/icon-pause.png" alt="icon-pause.png"></div>
+        <figcaption><code>icon-pause.png</code><span>190 × 199</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/icon-reset.png" alt="icon-reset.png"></div>
+        <figcaption><code>icon-reset.png</code><span>190 × 199</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/icon-camera.png" alt="icon-camera.png"></div>
+        <figcaption><code>icon-camera.png</code><span>190 × 200</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/pill-bgm-race.png" alt="pill-bgm-race.png"></div>
+        <figcaption><code>pill-bgm-race.png</code><span>649 × 175</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/hud-lap-minimap.png" alt="hud-lap-minimap.png"></div>
+        <figcaption><code>hud-lap-minimap.png</code><span>862 × 468</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/hud-speedometer-arc.png" alt="hud-speedometer-arc.png"></div>
+        <figcaption><code>hud-speedometer-arc.png</code><span>741 × 213</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/hud-boost-gauge.png" alt="hud-boost-gauge.png"></div>
+        <figcaption><code>hud-boost-gauge.png</code><span>532 × 134</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/badge-item-rocket.png" alt="badge-item-rocket.png"></div>
+        <figcaption><code>badge-item-rocket.png</code><span>140 × 75</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/badge-item-bottle.png" alt="badge-item-bottle.png"></div>
+        <figcaption><code>badge-item-bottle.png</code><span>139 × 75</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/icon-paw.png" alt="icon-paw.png"></div>
+        <figcaption><code>icon-paw.png</code><span>50 × 52</span></figcaption>
+      </figure>
+    </div>
+  </section>
+  <section>
+    <h2>HUD — Countdown &amp; Ranks <small>(7)</small></h2>
+    <div class="grid">
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/countdown-3.png" alt="countdown-3.png"></div>
+        <figcaption><code>countdown-3.png</code><span>90 × 128</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/countdown-2.png" alt="countdown-2.png"></div>
+        <figcaption><code>countdown-2.png</code><span>90 × 127</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/countdown-1.png" alt="countdown-1.png"></div>
+        <figcaption><code>countdown-1.png</code><span>63 × 126</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/countdown-go.png" alt="countdown-go.png"></div>
+        <figcaption><code>countdown-go.png</code><span>235 × 189</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/rank-1st.png" alt="rank-1st.png"></div>
+        <figcaption><code>rank-1st.png</code><span>175 × 256</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/rank-2nd.png" alt="rank-2nd.png"></div>
+        <figcaption><code>rank-2nd.png</code><span>176 × 213</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/rank-3rd.png" alt="rank-3rd.png"></div>
+        <figcaption><code>rank-3rd.png</code><span>176 × 213</span></figcaption>
+      </figure>
+    </div>
+  </section>
+  <section>
+    <h2>HUD — Touch Controls <small>(4)</small></h2>
+    <div class="grid">
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-left.png" alt="btn-left.png"></div>
+        <figcaption><code>btn-left.png</code><span>288 × 281</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-right.png" alt="btn-right.png"></div>
+        <figcaption><code>btn-right.png</code><span>289 × 281</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-brake.png" alt="btn-brake.png"></div>
+        <figcaption><code>btn-brake.png</code><span>263 × 271</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-drift.png" alt="btn-drift.png"></div>
+        <figcaption><code>btn-drift.png</code><span>395 × 391</span></figcaption>
+      </figure>
+    </div>
+  </section>
+  <section>
+    <h2>Derived — Live Templates &amp; Icon Variants <small>(13)</small></h2>
+    <div class="grid">
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-settings-wide.png" alt="btn-settings-wide.png"></div>
+        <figcaption><code>btn-settings-wide.png</code><span>452 × 127</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-settings-icon.png" alt="btn-settings-icon.png"></div>
+        <figcaption><code>btn-settings-icon.png</code><span>156 × 127</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/btn-main-menu-icon.png" alt="btn-main-menu-icon.png"></div>
+        <figcaption><code>btn-main-menu-icon.png</code><span>156 × 127</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/badge-room-blank.png" alt="badge-room-blank.png"></div>
+        <figcaption><code>badge-room-blank.png</code><span>642 × 177</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/input-join-code-blank.png" alt="input-join-code-blank.png"></div>
+        <figcaption><code>input-join-code-blank.png</code><span>594 × 105</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/pill-bgm-menu-blank.png" alt="pill-bgm-menu-blank.png"></div>
+        <figcaption><code>pill-bgm-menu-blank.png</code><span>450 × 128</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/pill-bgm-race-blank.png" alt="pill-bgm-race-blank.png"></div>
+        <figcaption><code>pill-bgm-race-blank.png</code><span>649 × 175</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/hud-lap-minimap-blank.png" alt="hud-lap-minimap-blank.png"></div>
+        <figcaption><code>hud-lap-minimap-blank.png</code><span>862 × 468</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/hud-speedometer-track.png" alt="hud-speedometer-track.png"></div>
+        <figcaption><code>hud-speedometer-track.png</code><span>741 × 213</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/hud-speedometer-fill.png" alt="hud-speedometer-fill.png"></div>
+        <figcaption><code>hud-speedometer-fill.png</code><span>741 × 213</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/hud-speedometer-paw.png" alt="hud-speedometer-paw.png"></div>
+        <figcaption><code>hud-speedometer-paw.png</code><span>83 × 83</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/hud-boost-track.png" alt="hud-boost-track.png"></div>
+        <figcaption><code>hud-boost-track.png</code><span>532 × 134</span></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="public/assets/ui/hud-boost-fill.png" alt="hud-boost-fill.png"></div>
+        <figcaption><code>hud-boost-fill.png</code><span>532 × 134</span></figcaption>
+      </figure>
+    </div>
+  </section>
+</body>
+</html>

@@ -29,6 +29,44 @@ export function clock(seconds: number) {
  */
 const TOY = 17
 const PLACES = ['', '1st', '2nd', '3rd', '4th', '5th', '6th']
+// Fitted circle of hud-speedometer-track.png (741 x 213) for the live golden arc & gliding paw knob.
+const SPD_IMG_W = 741
+const SPD_IMG_H = 213
+const SPD_ARC_CX = 370.5
+const SPD_ARC_CY = 510.4
+const SPD_ARC_R = 482.6
+const SPD_ARC_START = -2.338
+const SPD_ARC_SWEEP = 1.534
+
+const PAW_IMG = () => `<img class="paw-ico" src="${url('ui/icon-paw.png')}" alt="" draggable="false" />`
+
+const ILLUSTRATED_CATS = new Set(['grey', 'ginger', 'ragdoll', 'calico', 'tuxedo', 'snow'])
+const RANK_FILES: Record<number, string> = { 1: 'ui/rank-1st.png', 2: 'ui/rank-2nd.png', 3: 'ui/rank-3rd.png' }
+const COUNTDOWN_FILES: Record<'3' | '2' | '1' | 'GO!', string> = {
+  '3': 'ui/countdown-3.png',
+  '2': 'ui/countdown-2.png',
+  '1': 'ui/countdown-1.png',
+  'GO!': 'ui/countdown-go.png',
+}
+
+/** Uses the illustrated transparent cat portrait PNG when available, falling back to cats.json. */
+function catPortraitUrl(cat: CatLook): string {
+  return ILLUSTRATED_CATS.has(cat.id) ? url(`ui/cat-${cat.id}.png`) : url(cat.portrait)
+}
+
+/** Renders the illustrated rank medal PNG for 1st-3rd, or a matching warm badge for 4th-6th. */
+function rankBadgeMarkup(place: number): string {
+  const label = PLACES[place] ?? `${place}th`
+  const file = RANK_FILES[place]
+  if (file) return `<img class="rank-medal" src="${url(file)}" alt="${label} place" draggable="false" />`
+  return `<span class="rank-pill" aria-label="${label} place">${label}</span>`
+}
+
+/** Renders the illustrated countdown PNG for 3, 2, 1, and GO!. */
+function countdownMarkup(step: '3' | '2' | '1' | 'GO!'): string {
+  const cls = step === 'GO!' ? 'count-graphic count-go' : 'count-graphic count-num'
+  return `<img class="${cls}" src="${url(COUNTDOWN_FILES[step])}" alt="${step}" draggable="false" />`
+}
 
 /** Draws a mini phone diagram for each control scheme card, reflecting Auto-accelerate and Flip L/R live. */
 function schemeDiagram(scheme: ControlScheme, autoGas: boolean, flip: boolean): string {
@@ -95,12 +133,12 @@ function schemeDiagram(scheme: ControlScheme, autoGas: boolean, flip: boolean): 
   </svg>`
 }
 
-/** Draws a track from above: a light road with a dark edge, and the start line. */
+/** Draws a track from above: a cream road with a warm chocolate outline, and a checkered start line. */
 export function drawMap(canvas: HTMLCanvasElement, track: TrackPlan, size: number) {
   canvas.width = canvas.height = size
   const g = canvas.getContext('2d')!, { centre: [cx, cz], scalePerMetre: s } = track.map, at = ([x, z]: [number, number]) => [(0.5 + (x - cx) * s) * size, (0.5 + (z - cz) * s) * size] as const
   g.lineJoin = 'round'
-  for (const [width, color] of [[0.062, 'rgb(43 22 14 / 0.92)'], [0.04, '#fff4e0']] as const) {
+  for (const [width, color] of [[0.072, '#5c3a21'], [0.044, '#fff9ee']] as const) {
     g.beginPath()
     track.centre.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(p)))
     g.closePath()
@@ -108,13 +146,25 @@ export function drawMap(canvas: HTMLCanvasElement, track: TrackPlan, size: numbe
     g.strokeStyle = color
     g.stroke()
   }
-  const [a, b] = [at(track.centre[8]), at(track.centre[10])], [x, y] = at(track.centre[9]), l = Math.hypot(b[0] - a[0], b[1] - a[1]), w = 0.034 * size
-  g.beginPath()
-  g.moveTo(x - ((b[1] - a[1]) / l) * w, y + ((b[0] - a[0]) / l) * w)
-  g.lineTo(x + ((b[1] - a[1]) / l) * w, y - ((b[0] - a[0]) / l) * w)
-  g.lineWidth = 0.017 * size
-  g.strokeStyle = '#d8352a'
-  g.stroke()
+  const [a, b] = [at(track.centre[8]), at(track.centre[10])], [x, y] = at(track.centre[9])
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0])
+  const len = 0.08 * size, thick = 0.028 * size
+  g.save()
+  g.translate(x, y)
+  g.rotate(angle)
+  g.fillStyle = '#fff9ee'
+  g.strokeStyle = '#5c3a21'
+  g.lineWidth = 0.008 * size
+  g.fillRect(-thick / 2, -len / 2, thick, len)
+  const cells = 4, cellH = len / cells, cellW = thick / 2
+  g.fillStyle = '#5c3a21'
+  for (let r = 0; r < cells; r++) {
+    for (let c = 0; c < 2; c++) {
+      if ((r + c) % 2 === 0) g.fillRect(-thick / 2 + c * cellW, -len / 2 + r * cellH, cellW, cellH)
+    }
+  }
+  g.strokeRect(-thick / 2, -len / 2, thick, len)
+  g.restore()
 }
 
 const BOT_LABELS: Record<'none' | RivalLevel, string> = {
@@ -200,6 +250,8 @@ export class UI {
   private lastMusicChange = -1
   private musicSnap: MusicSnapshot | null = null
   private musicFreshTimer: number | null = null
+  private lastPlaceRendered = -1
+  private lastCountRendered = ''
   private readonly act: Actions
 
   constructor(cats: CatLook[], tracks: TrackPlan[], track: TrackPlan, settings: Settings, act: Actions) {
@@ -278,13 +330,28 @@ export class UI {
     this.initControlsModal()
 
     for (const c of cats) {
-      const b = document.createElement('button'), face = new Image()
+      const b = document.createElement('button')
       b.type = 'button'
-      b.className = 'card'
+      b.className = 'card cat-card'
       b.dataset.lobbyCat = c.id
-      face.src = url(c.portrait)
+      const crown = document.createElement('span')
+      crown.className = 'cat-crown'
+      crown.setAttribute('aria-hidden', 'true')
+      crown.innerHTML = `<svg viewBox="0 0 36 22"><path d="M3 19 L6 5 L13 12 L18 2 L23 12 L30 5 L33 19 Z" fill="#ffd84d" stroke="#5c3a21" stroke-width="2.4" stroke-linejoin="round"/></svg>`
+      const picWrap = document.createElement('span')
+      picWrap.className = 'cat-pic-wrap'
+      const face = new Image()
+      face.src = catPortraitUrl(c)
       face.alt = ''
-      b.append(face, c.name)
+      face.draggable = false
+      const ribbon = document.createElement('span')
+      ribbon.className = 'cat-selected-ribbon'
+      ribbon.textContent = 'SELECTED'
+      picWrap.append(face, ribbon)
+      const name = document.createElement('span')
+      name.className = 'cat-name'
+      name.textContent = c.name
+      b.append(crown, picWrap, name)
       b.addEventListener('click', () => act.lobbyPickCat(c.id))
       el('lobby-cats').append(b)
     }
@@ -315,6 +382,12 @@ export class UI {
     })
     this.fillSettings()
     this.useTrack(track, settings.track === 'random' ? 'random' : track.id)
+
+    // Preload countdown and rank medal PNGs so race starts and overtakes never flicker.
+    for (const file of [...Object.values(RANK_FILES), ...Object.values(COUNTDOWN_FILES)]) {
+      const pre = new Image()
+      pre.src = url(file)
+    }
   }
 
   private initControlsModal() {
@@ -602,8 +675,8 @@ export class UI {
         : snap.paused
           ? 'Paused'
           : isTrack
-            ? `Track ${snap.index} / ${snap.total}`
-            : 'Menu BGM'
+            ? `RACE BGM · ${snap.index}/${snap.total}`
+            : 'MENU BGM:'
 
     text('music-title', snap.track.title)
     text('music-meta', meta)
@@ -657,6 +730,9 @@ export class UI {
     const label = active ? 'Exit full screen' : 'Full screen'
     for (const b of document.querySelectorAll<HTMLElement>('[data-fullscreen]')) {
       b.hidden = !available
+      b.setAttribute('aria-label', label)
+      b.title = label
+      if (b.classList.contains('btn-icon-only')) continue
       const span = b.querySelector('span')
       if (span) span.textContent = label
       else b.textContent = label
@@ -726,7 +802,15 @@ export class UI {
 
   setJoinCode(code: string) { el<HTMLInputElement>('join-code').value = code }
 
-  setLobbyCopyText(label: string) { text('copy-link', label) }
+  setLobbyCopyText(label: string) {
+    const btn = el('copy-link')
+    const copied = /copied|shared/i.test(label)
+    btn.classList.toggle('copied', copied)
+    btn.setAttribute('aria-label', label)
+    btn.title = label
+    if (copied) btn.dataset.toast = label
+    else delete btn.dataset.toast
+  }
 
   setBrokerStatus(status: BrokerStatus) {
     this.brokerStatus = status
@@ -737,22 +821,21 @@ export class UI {
     const pill = el('lobby-broker')
     const retry = el<HTMLButtonElement>('lobby-retry')
     const copy = el<HTMLButtonElement>('copy-link')
-    if (!this.lobbyIsHost) {
+    if (!this.lobbyIsHost || this.brokerStatus === 'open') {
       pill.hidden = true
       retry.hidden = true
       copy.disabled = false
-      copy.title = ''
+      copy.title = 'Copy invite link'
       return
     }
     pill.hidden = false
     pill.className = `broker-pill ${this.brokerStatus}`
-    if (this.brokerStatus === 'open') pill.textContent = 'Online'
-    else if (this.brokerStatus === 'connecting') pill.textContent = 'Connecting…'
+    if (this.brokerStatus === 'connecting') pill.textContent = 'Connecting…'
     else if (this.brokerStatus === 'reconnecting') pill.textContent = 'Reconnecting…'
     else pill.textContent = 'Offline'
     retry.hidden = this.brokerStatus !== 'offline'
     copy.disabled = this.brokerStatus === 'offline'
-    copy.title = this.brokerStatus === 'offline' ? 'Room is offline — retry to share invite link' : ''
+    copy.title = this.brokerStatus === 'offline' ? 'Room is offline — retry to share invite link' : 'Copy invite link'
   }
 
   showLobby(lobby: LobbyState, myId: string, isHost: boolean) {
@@ -765,7 +848,9 @@ export class UI {
       : lobby.players.length > 1
         ? `${lobby.players.length} / ${lobby.maxPlayers} players · ${readyCount} ready`
         : `${lobby.players.length} / ${lobby.maxPlayers} players`
-    text('lobby-status', summary)
+    const statusEl = el('lobby-status')
+    const statusHtml = `${PAW_IMG()}<span>${summary}</span>`
+    if (statusEl.innerHTML !== statusHtml) statusEl.innerHTML = statusHtml
 
     show('lobby-join-bar', isHost && lobby.phase === 'lobby')
 
@@ -776,14 +861,20 @@ export class UI {
       const li = document.createElement('li')
       if (p) {
         const look = this.cats.find(c => c.id === p.cat) ?? this.cats[0]
+        const avatar = new Image()
+        avatar.className = 'slot-avatar'
+        avatar.src = catPortraitUrl(look)
+        avatar.alt = ''
+        avatar.draggable = false
         const dot = document.createElement('i')
+        dot.className = 'slot-dot'
         dot.style.background = look.mapColor
         const label = document.createElement('b')
         const tags = [p.host ? 'host' : '', p.id === myId ? 'you' : ''].filter(Boolean).join(', ')
         label.textContent = `${p.name} — ${look.name}${tags ? ` (${tags})` : ''}`
         const state = document.createElement('span')
         state.textContent = !p.connected ? 'reconnecting…' : p.host ? 'host' : p.ready ? 'ready' : 'waiting'
-        if (p.ready && p.connected) state.className = 'ready'
+        state.className = !p.connected ? 'slot-tag' : p.host ? 'slot-tag host' : p.ready ? 'slot-tag ready' : 'slot-tag'
         const right = document.createElement('div')
         right.className = 'player-right'
         right.append(state)
@@ -796,11 +887,12 @@ export class UI {
           kick.addEventListener('click', () => this.act.lobbyKick(p.id))
           right.append(kick)
         }
-        li.append(dot, label, right)
+        li.append(avatar, dot, label, right)
       } else {
         li.className = 'slot-empty'
-        const dot = document.createElement('i')
-        dot.className = 'dot-empty'
+        const paw = document.createElement('span')
+        paw.className = 'slot-paw'
+        paw.innerHTML = PAW_IMG()
         const label = document.createElement('b')
         label.textContent = 'Empty'
         const right = document.createElement('div')
@@ -811,7 +903,7 @@ export class UI {
           tag.textContent = `Bot · ${BOT_LABELS[lobby.bots]}`
           right.append(tag)
         }
-        li.append(dot, label, right)
+        li.append(paw, label, right)
       }
       list.append(li)
     }
@@ -866,17 +958,28 @@ export class UI {
     show('lobby-note', hints.length > 0)
 
     const goBtn = el<HTMLButtonElement>('lobby-go')
+    const leaveBtn = el<HTMLButtonElement>('lobby-leave')
     if (isHost) {
       const waiting = lobby.players.filter(p => !p.host && p.connected && !p.ready).length
-      goBtn.textContent = lobby.phase === 'loading' ? 'Starting…' : 'Start race'
+      const isStart = lobby.phase !== 'loading'
+      const goText = isStart ? 'Start race' : 'Starting…'
+      text('lobby-go-label', goText)
+      goBtn.classList.toggle('has-img', isStart)
+      goBtn.setAttribute('aria-label', goText)
       goBtn.disabled = lobby.phase !== 'lobby' || waiting > 0
       goBtn.title = waiting > 0 ? 'Waiting for all players to be ready' : ''
-      text('lobby-leave', lobby.players.length > 1 ? 'Close room' : 'Main menu')
+      const leaveLabel = lobby.players.length > 1 ? 'Close room' : 'Main menu'
+      leaveBtn.setAttribute('aria-label', leaveLabel)
+      leaveBtn.title = leaveLabel
     } else {
-      goBtn.textContent = me?.ready ? 'Not ready' : 'Ready'
+      const goText = me?.ready ? 'Not ready' : 'Ready'
+      text('lobby-go-label', goText)
+      goBtn.classList.remove('has-img')
+      goBtn.setAttribute('aria-label', goText)
       goBtn.disabled = lobby.phase !== 'lobby'
       goBtn.title = ''
-      text('lobby-leave', 'Leave room')
+      leaveBtn.setAttribute('aria-label', 'Leave room')
+      leaveBtn.title = 'Leave room'
     }
   }
 
@@ -894,17 +997,49 @@ export class UI {
     const me = state.racers[state.meIndex], k = state.kart, racing = state.mode === 'race', boosting = k.boostTime > 0
     const online = state.online
     text('kmh', ((Math.abs(k.speed) * 3.6) / TOY).toFixed(1))
-    const barScale = `scaleX(${(boosting ? k.boostTime / tuning.drift.maxBoostTime : Math.min(1, (k.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime)).toFixed(3)})`
-    const boostBar = el('boost-bar')
-    if (boostBar.style.transform !== barScale) boostBar.style.transform = barScale
-    text('boost-text', boosting ? 'BOOST!' : k.driftTime > tuning.drift.chargeTime ? 'let go to boost' : 'drift to charge a boost')
+
+    // Illustrated speedometer arc progress and gliding paw knob (hud-speedometer-track/fill/paw.png)
+    const maxSpd = tuning.topSpeed * tuning.boost.speedFactor
+    const spdRatio = Math.min(1, Math.max(0, Math.abs(k.speed) / maxSpd))
+    const theta = SPD_ARC_START + spdRatio * SPD_ARC_SWEEP
+    const pawPctX = ((SPD_ARC_CX + SPD_ARC_R * Math.cos(theta)) / SPD_IMG_W) * 100
+    const pawPctY = ((SPD_ARC_CY + SPD_ARC_R * Math.sin(theta)) / SPD_IMG_H) * 100
+    const speedFill = document.getElementById('speed-fill-img')
+    const fillClip = spdRatio <= 0.005 ? 'inset(0 100% 0 0)' : `inset(0 ${Math.max(0, 100 - pawPctX).toFixed(2)}% 0 0)`
+    if (speedFill && speedFill.style.clipPath !== fillClip) speedFill.style.clipPath = fillClip
+    const speedPaw = document.getElementById('speed-paw-img')
+    if (speedPaw) {
+      const left = `${pawPctX.toFixed(2)}%`
+      const top = `${pawPctY.toFixed(2)}%`
+      if (speedPaw.style.left !== left) speedPaw.style.left = left
+      if (speedPaw.style.top !== top) speedPaw.style.top = top
+    }
+
+    const boostReady = !boosting && k.driftTime > tuning.drift.chargeTime
+    const barRatio = boosting ? k.boostTime / tuning.drift.maxBoostTime : Math.min(1, (k.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime)
+    const boostFill = document.getElementById('boost-fill-img')
+    const boostClip = barRatio <= 0.005
+      ? 'inset(0 100% 0 0)'
+      : barRatio >= 0.99
+        ? 'inset(0 0% 0 0)'
+        : `inset(0 ${(100 - (11.3 + barRatio * 77.4)).toFixed(2)}% 0 0)`
+    if (boostFill && boostFill.style.clipPath !== boostClip) boostFill.style.clipPath = boostClip
+    const speedBox = el('speed')
+    const boostState = boosting ? 'boost' : boostReady ? 'ready' : barRatio > 0.02 ? 'charging' : ''
+    if (speedBox.dataset.boost !== boostState) speedBox.dataset.boost = boostState
+    text('boost-text', boosting ? 'BOOST!' : boostReady ? 'Let go to boost!' : 'Drift to charge a boost')
+
     el('corner-hud').classList.toggle('racing', racing)
     show('laps', racing)
-    show('place', state.racers.length > 1)
-    text('place', `${PLACES[me.place] ?? `${me.place}th`} of ${state.racers.length}`)
+    const showPlace = racing && state.racers.length > 1
+    show('place-badge', showPlace)
+    if (showPlace && me.place !== this.lastPlaceRendered) {
+      this.lastPlaceRendered = me.place
+      el('place-badge').innerHTML = rankBadgeMarkup(me.place)
+    }
     text('lap', `Lap ${Math.min(Math.max(me.lap, 1), this.track.laps)} / ${this.track.laps}`)
     text('time', clock(me.raceTime))
-    text('best', online ? 'Online race' : `Best lap ${records.bestLap > 0 ? clock(records.bestLap) : '-'}`)
+    text('best', online ? 'Online race' : `Best lap ${records.bestLap > 0 ? clock(records.bestLap) : '--'}`)
     text('last', me.lastLap > 0 ? `Last lap ${clock(me.lastLap)}` : '')
     show('keys', !touchActive && this.settings.hints && driveTime < 16)
 
@@ -930,7 +1065,29 @@ export class UI {
     const resetting = activeRace && me.autoReset > 0
     const resetSec = resetting ? Math.ceil(me.autoReset - 1e-9) : 0
     countEl.classList.toggle('reset', resetting)
-    text('count', startCount ? String(Math.ceil(state.countdown - 1e-9)) : resetting ? String(resetSec) : '')
+
+    const showGoGraphic = !startCount && !resetting && note === 'Go!'
+    const countKey = startCount
+      ? `start:${Math.ceil(state.countdown - 1e-9)}`
+      : showGoGraphic
+        ? 'go'
+        : resetting
+          ? `reset:${resetSec}`
+          : ''
+    if (countKey !== this.lastCountRendered) {
+      this.lastCountRendered = countKey
+      if (startCount) {
+        const n = Math.max(1, Math.min(3, Math.ceil(state.countdown - 1e-9)))
+        countEl.innerHTML = countdownMarkup(String(n) as '1' | '2' | '3')
+      } else if (showGoGraphic) {
+        countEl.innerHTML = countdownMarkup('GO!')
+      } else if (resetting) {
+        countEl.textContent = String(resetSec)
+      } else {
+        countEl.textContent = ''
+      }
+    }
+
     const resetHint = touchActive ? 'Tap ↺ to reset' : 'Press R to reset'
     let alertNote = ''
     if (resetting) {
@@ -944,7 +1101,7 @@ export class UI {
       else if (me.missed) alertNote = `Missed a checkpoint! ${resetHint}`
       else if (me.offTrack) alertNote = `Off track! ${resetHint}`
     }
-    text('note', alertNote || note)
+    text('note', alertNote || (showGoGraphic ? '' : note))
   }
 
   results(race: Race, me: Racer, records: Records, record: boolean) {
@@ -955,6 +1112,8 @@ export class UI {
     text('results-menu', 'Main menu')
     text('results-title', alone ? 'Finished!' : me.place === 1 ? 'You won!' : `${PLACES[me.place]} place`)
     text('results-note', record ? 'New best race!' : 'Well driven')
+    show('results-medal', !alone)
+    if (!alone) el('results-medal').innerHTML = rankBadgeMarkup(me.place)
     text('your-time', clock(me.finishTime))
     text('fastest-lap', clock(me.bestLap))
     text('best-race', clock(records.bestRace))
@@ -984,6 +1143,8 @@ export class UI {
     text('results-menu', isHost ? 'Close room' : 'Leave room')
     text('results-title', mine.place === 1 ? 'You won!' : `${PLACES[mine.place] ?? `${mine.place}th`} place`)
     text('results-note', isHost ? 'Start another race or head back to the room' : 'Waiting for host…')
+    show('results-medal', standings.length > 1)
+    if (standings.length > 1) el('results-medal').innerHTML = rankBadgeMarkup(mine.place)
     text('your-time', mine.finished ? clock(mine.finishTime) : 'DNF')
     text('fastest-lap', mine.bestLap > 0 ? clock(mine.bestLap) : '-')
 

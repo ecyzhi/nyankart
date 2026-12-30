@@ -16,34 +16,59 @@
 
     <div id="hud" hidden>
       <div id="corner-hud">
-        <div id="laps"><strong id="place"></strong><b id="lap"></b><strong id="time"></strong><small id="best"></small><small id="last"></small></div>
-        <div id="map"></div>
+        <div id="place-badge" hidden></div>
+        <div id="hud-card" class="hud-card">
+          <img class="hud-card-bg" src="./ui/hud-lap-minimap-blank.png" alt="" draggable="false" />
+          <div id="laps">
+            <b id="lap"></b>
+            <strong id="time"></strong>
+            <small id="best"></small>
+            <small id="last"></small>
+          </div>
+          <div id="map"></div>
+        </div>
       </div>
       <div id="count" role="status"></div>
       <div id="note" role="status"></div>
       <div id="keys" class="glass"><span><b>W S</b> drive</span><span><b>A D</b> steer</span><span><b>Space</b> drift</span><span><b>Q E</b> look round</span><span><b>C</b> see the cat</span><span><b>R</b> back on track</span><span><b>M</b> sound</span><span><b>N</b> next song</span><span><b>Esc</b> menu</span></div>
-      <div id="speed" class="glass"><span><strong id="kmh">0.0</strong> km/h</span><div class="bar"><i id="boost-bar"></i></div><small id="boost-text"></small></div>
+      <div id="speed" class="speed-card">
+        <div class="speed-arc-box">
+          <img class="speed-arc-img" src="./ui/hud-speedometer-track.png" alt="" draggable="false" />
+          <img id="speed-fill-img" class="speed-arc-img speed-arc-fill" src="./ui/hud-speedometer-fill.png" alt="" draggable="false" />
+          <img id="speed-paw-img" class="speed-paw-img" src="./ui/hud-speedometer-paw.png" alt="" draggable="false" />
+        </div>
+        <div class="speed-readout"><strong id="kmh">0.0</strong><span>km/h</span></div>
+        <div class="boost-box">
+          <img class="boost-img" src="./ui/hud-boost-track.png" alt="" draggable="false" />
+          <img id="boost-fill-img" class="boost-img boost-fill-img" src="./ui/hud-boost-fill.png" alt="" draggable="false" />
+        </div>
+        <small id="boost-text">Drift to charge a boost</small>
+      </div>
     </div>
 
     <aside id="music-pill" class="music-pill in-menu" aria-label="Music player" hidden>
-      <div class="music-main">
-        <button type="button" id="music-info" class="music-info" aria-haspopup="listbox" aria-expanded="false" title="Current song">
-          <span class="music-eq" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="music-text">
-            <small id="music-meta">Menu BGM</small>
-            <strong id="music-title">Purrfect Menu</strong>
-          </span>
-        </button>
-        <div class="music-btns">
-          <button type="button" class="music-btn" data-music-prev aria-label="Previous song" title="Previous song" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" fill="currentColor"/></svg>
+      <div class="music-row">
+        <div class="music-main">
+          <img class="music-bg music-bg-menu" src="./ui/pill-bgm-menu-blank.png" alt="" draggable="false" />
+          <img class="music-bg music-bg-race" src="./ui/pill-bgm-race-blank.png" alt="" draggable="false" />
+          <button type="button" id="music-info" class="music-info" aria-haspopup="listbox" aria-expanded="false" title="Current song">
+            <span class="music-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="music-text">
+              <small id="music-meta">Menu BGM</small>
+              <strong id="music-title">Purrfect Menu</strong>
+            </span>
           </button>
-          <button type="button" class="music-btn" data-music-toggle aria-label="Pause music" title="Play or pause music">
-            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>
-            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+          <button type="button" class="music-btn music-btn-cat" data-music-toggle aria-label="Pause music" title="Play or pause music">
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1.5" fill="currentColor"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.5" fill="currentColor"/></svg>
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13l10.5-6.5z" fill="currentColor"/></svg>
+          </button>
+        </div>
+        <div class="music-skip-btns">
+          <button type="button" class="music-btn" data-music-prev aria-label="Previous song" title="Previous song" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2.2v12H6zm3.8 6 8.2 6V6z" fill="currentColor"/></svg>
           </button>
           <button type="button" class="music-btn" data-music-next aria-label="Next song (N)" title="Next song (N)" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" fill="currentColor"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.8 6H18v12h-2.2zM6 18l8.2-6L6 6z" fill="currentColor"/></svg>
           </button>
         </div>
       </div>
@@ -78,53 +103,74 @@
 
     <main id="menu" class="side" hidden>
       <div class="menu-top">
-        <h1><span class="sr">Nyankart</span><span aria-hidden="true">Nyan<em>kart</em></span></h1>
-        <button type="button" class="fs-pill" data-fullscreen hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span>Full screen</span>
-        </button>
+        <h1 class="brand-logo">
+          <span class="sr">Nyankart</span>
+          <img class="nyankart-logo" src="./ui/logo.png" alt="" draggable="false" />
+        </h1>
       </div>
       <div class="list menu-list">
-        <button type="button" id="play" class="main">Play</button>
-        <button type="button" data-open="settings">Settings</button>
+        <button type="button" id="play" class="main ui-img-btn btn-play" aria-label="Play">
+          <img class="ui-btn-img" src="./ui/btn-play.png" alt="" draggable="false" />
+          <span class="sr">Play</span>
+        </button>
+        <button type="button" id="menu-settings" class="ui-img-btn btn-settings-img" data-open="settings" aria-label="Settings">
+          <img class="ui-btn-img" src="./ui/btn-settings-wide.png" alt="" draggable="false" />
+          <span class="sr">Settings</span>
+        </button>
       </div>
     </main>
 
     <section id="lobby" class="side" aria-labelledby="lobby-title" hidden>
       <div class="side-head lobby-head">
         <div class="lobby-title-wrap">
-          <h2 id="lobby-title">Room <span id="lobby-code"></span></h2>
+          <button type="button" id="copy-link" class="room-badge ui-img-btn" aria-label="Copy invite link" title="Copy invite link">
+            <img class="room-badge-bg" src="./ui/badge-room-blank.png" alt="" draggable="false" />
+            <span class="room-badge-inner">
+              <h2 id="lobby-title">Room <span id="lobby-code"></span></h2>
+              <span class="room-copy-chip" aria-hidden="true">
+                <svg class="btn-icon icon-link" viewBox="0 0 24 24"><path d="M10.5 13.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1.5 1.5M13.5 10.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1.5-1.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+                <svg class="btn-icon icon-check" viewBox="0 0 24 24"><path d="M5 13l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+            </span>
+          </button>
           <span id="lobby-broker" class="broker-pill" hidden></span>
           <button type="button" id="lobby-retry" class="broker-retry" hidden>Retry</button>
         </div>
         <div class="lobby-actions">
-          <button type="button" id="lobby-go" class="main">Start race</button>
-          <button type="button" id="lobby-leave">Main menu</button>
+          <button type="button" id="lobby-go" class="main btn-checkered has-img" aria-label="Start race">
+            <img class="ui-btn-img" src="./ui/btn-start-race.png" alt="" draggable="false" />
+            <svg class="btn-icon go-fallback-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+            <span id="lobby-go-label">Start race</span>
+          </button>
+          <button type="button" id="lobby-leave" class="ui-img-btn btn-icon-img" aria-label="Main menu" title="Main menu">
+            <img class="ui-btn-img" src="./ui/btn-main-menu-icon.png" alt="" draggable="false" />
+          </button>
+          <button type="button" class="ui-img-btn btn-icon-img" data-open="settings" aria-label="Settings" title="Settings">
+            <img class="ui-btn-img" src="./ui/btn-settings-icon.png" alt="" draggable="false" />
+          </button>
         </div>
       </div>
       <div class="lobby-grid">
         <div class="lobby-col">
-          <div class="lobby-bar">
-            <button type="button" id="copy-link">Copy invite link</button>
-            <button type="button" data-open="settings">Settings</button>
-            <button type="button" data-fullscreen hidden>Full screen</button>
-            <span id="lobby-status" role="status"></span>
-          </div>
           <div id="lobby-join-bar" class="lobby-join-wrap">
             <div class="join-row">
+              <img class="join-bg" src="./ui/input-join-code-blank.png" alt="" draggable="false" />
               <input id="join-code" type="text" maxlength="8" placeholder="Join by room code" autocomplete="off" spellcheck="false" aria-label="Join by room code" />
-              <button type="button" id="join-room">Join</button>
+              <button type="button" id="join-room" class="join-hit" aria-label="Join"><span class="sr">Join</span></button>
             </div>
             <p id="join-status" class="status" role="status" hidden></p>
           </div>
-          <label class="lobby-name">Your name <input id="lobby-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
+          <label class="lobby-name"><span>Your name</span><input id="lobby-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
+          <div class="slots-head">
+            <span id="lobby-status" class="slots-pill" role="status"></span>
+          </div>
           <ol id="lobby-players"></ol>
         </div>
         <div class="lobby-col">
           <p class="lobby-label">Pick your cat (each player gets a different one)</p>
           <div id="lobby-cats"></div>
           <div id="lobby-host-opts" class="lobby-opts">
-            <label>Track <select id="lobby-track"></select></label>
+            <label>Track <select id="lobby-track" class="select-mint"></select></label>
             <label>Players
               <select id="lobby-max-players">
                 <option value="1">1</option>
@@ -148,7 +194,11 @@
               <span class="toggle-row">
                 <span class="switch">
                   <input id="lobby-auto-reset" type="checkbox" checked />
-                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-track" aria-hidden="true">
+                    <span class="switch-cat" aria-hidden="true">
+                      <svg viewBox="0 0 28 28"><path d="M5 11 L7 4 L12 8 Q14 7.5 16 8 L21 4 L23 11 A10 10 0 1 1 5 11 Z" fill="#ffe066" stroke="#5c3a21" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 15 Q11 13.5 12.5 15 M15.5 15 Q17 13.5 18.5 15" fill="none" stroke="#5c3a21" stroke-width="1.8" stroke-linecap="round"/><path d="M12.5 18 Q14 19.6 15.5 18" fill="none" stroke="#5c3a21" stroke-width="1.7" stroke-linecap="round"/></svg>
+                    </span>
+                  </span>
                 </span>
                 <span id="lobby-auto-reset-state" class="toggle-state">On</span>
               </span>
@@ -191,7 +241,6 @@
           <button type="button" id="restart">Start again</button>
           <button type="button" data-open="settings">Settings</button>
           <button type="button" id="pause-room" hidden>Back to room</button>
-          <button type="button" id="pause-fullscreen" data-fullscreen hidden>Full screen</button>
           <button type="button" id="to-menu">Main menu</button>
         </div>
       </div>
@@ -201,8 +250,13 @@
       <div class="panel dialog-shell results-panel">
         <div class="results-grid">
           <div class="results-main">
-            <h2 id="results-title"></h2>
-            <p id="results-note"></p>
+            <div class="results-hero">
+              <div id="results-medal" hidden></div>
+              <div>
+                <h2 id="results-title"></h2>
+                <p id="results-note"></p>
+              </div>
+            </div>
             <ol id="standings"></ol>
           </div>
           <div class="results-side">
@@ -280,7 +334,7 @@
           <div class="settings-col">
             <h3>Controls</h3>
             <div class="settings-group">
-              <label>Touch HUD <select name="touchMode"><option value="auto">Auto (phones &amp; tablets)</option><option value="on">Always on</option><option value="off">Off</option></select></label>
+              <label>Touch HUD <select name="touchMode"><option value="auto">Auto (touch)</option><option value="on">Always on</option><option value="off">Off</option></select></label>
               <label>Key hints <input name="hints" type="checkbox" /></label>
               <div class="settings-action"><button type="button" id="settings-controls">Control scheme &amp; layout…</button></div>
               <div class="key-guide" aria-label="Keyboard controls">
@@ -311,6 +365,12 @@
               <label>Camera speed <input name="cameraSpeed" type="range" min="0" max="100" step="5" /><output></output></label>
               <label>Diagnostic bar (F3) <input name="diagnostics" type="checkbox" /></label>
               <label>Diagnostic position <select name="diagnosticsPos"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
+              <div class="settings-action" id="settings-fs-wrap">
+                <button type="button" id="settings-fullscreen" class="btn-dark" data-fullscreen hidden>
+                  <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span>Full screen</span>
+                </button>
+              </div>
             </div>
             <p class="settings-note">If the game stutters, try a lower quality first.</p>
           </div>

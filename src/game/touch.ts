@@ -1,5 +1,6 @@
 import { clamp } from '../sim/math.ts'
 import type { KartInput, KartState, KartTuning } from '../sim/types.ts'
+import { url } from './files.ts'
 import {
   activeControlIds,
   ALL_CONTROL_IDS,
@@ -38,19 +39,21 @@ type OrientationCtor = typeof DeviceOrientationEvent & {
 const DRIFT_RING_R = 42
 const DRIFT_RING_C = 2 * Math.PI * DRIFT_RING_R
 
+const IMG_BUTTON_IDS = new Set<ControlId>(['left', 'right', 'brake', 'brakeL', 'drift', 'driftL', 'pause', 'reset', 'camera'])
+
 function buttonMarkup(id: ControlId): string {
   switch (id) {
     case 'left':
-      return `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M40 14 20 32l20 18" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+      return `<img class="ctrl-img" src="${url('ui/btn-left.png')}" alt="" draggable="false" />`
     case 'right':
-      return `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M24 14 44 32 24 50" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+      return `<img class="ctrl-img" src="${url('ui/btn-right.png')}" alt="" draggable="false" />`
     case 'wheel':
       return `
         <svg class="wheel-svg" viewBox="0 0 120 120" aria-hidden="true">
           <circle cx="60" cy="60" r="46" fill="none" stroke="currentColor" stroke-width="9" opacity="0.9"/>
           <circle cx="60" cy="60" r="12" fill="currentColor" opacity="0.95"/>
           <path d="M18 54h30M72 54h30M60 72v33" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
-          <path d="M51 15h18" stroke="var(--yellow)" stroke-width="6" stroke-linecap="round"/>
+          <path d="M51 15h18" stroke="#ffd84d" stroke-width="6" stroke-linecap="round"/>
         </svg>
         <i class="wheel-puck" aria-hidden="true"></i>`
     case 'drift':
@@ -60,32 +63,24 @@ function buttonMarkup(id: ControlId): string {
           <circle class="ring-bg" cx="48" cy="48" r="${DRIFT_RING_R}"/>
           <circle class="ring-fill" cx="48" cy="48" r="${DRIFT_RING_R}" stroke-dasharray="${DRIFT_RING_C.toFixed(1)}" stroke-dashoffset="${DRIFT_RING_C.toFixed(1)}"/>
         </svg>
-        <svg class="ctrl-icon" viewBox="0 0 64 64" aria-hidden="true">
-          <path d="M17 48c3-14 10-24 23-29-4 8-3 14 2 18-10 2-15 6-18 11z" fill="currentColor" opacity="0.95"/>
-          <path d="M35 16c4 4 10 6 14 5-3 7-2 15 2 22-8-3-14-1-19 5 4-9 5-18 3-32z" fill="var(--yellow)"/>
-        </svg>
-        <span class="ctrl-label">DRIFT</span>`
+        <img class="ctrl-img" src="${url('ui/btn-drift.png')}" alt="" draggable="false" />
+        <span class="ctrl-label drift-badge"></span>`
     case 'brake':
     case 'brakeL':
-      return `
-        <svg class="ctrl-icon" viewBox="0 0 64 64" aria-hidden="true">
-          <rect x="17" y="14" width="30" height="36" rx="7" fill="none" stroke="currentColor" stroke-width="4.5"/>
-          <path d="M24 24h16M24 32h16M24 40h16" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
-        </svg>
-        <span class="ctrl-label">BRAKE</span>`
+      return `<img class="ctrl-img" src="${url('ui/btn-brake.png')}" alt="" draggable="false" />`
     case 'gas':
       return `
         <svg class="ctrl-icon" viewBox="0 0 64 64" aria-hidden="true">
-          <path d="M20 44 32 20 44 44" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M24 37h16" stroke="var(--yellow)" stroke-width="4.5" stroke-linecap="round"/>
+          <path d="M20 44 32 19 44 44" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M24 36h16" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/>
         </svg>
         <span class="ctrl-label">GAS</span>`
     case 'pause':
-      return `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.4" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.4" fill="currentColor"/></svg>`
+      return `<img class="ctrl-img" src="${url('ui/icon-pause.png')}" alt="" draggable="false" />`
     case 'reset':
-      return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 1 1 2 5.3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M5 5v5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+      return `<img class="ctrl-img" src="${url('ui/icon-reset.png')}" alt="" draggable="false" />`
     case 'camera':
-      return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5A2.5 2.5 0 0 1 6.5 7h2l1.4-2h4.2l1.4 2h2A2.5 2.5 0 0 1 20 9.5v7A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>`
+      return `<img class="ctrl-img" src="${url('ui/icon-camera.png')}" alt="" draggable="false" />`
   }
 }
 
@@ -196,6 +191,7 @@ export class TouchController {
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = `touch-btn ctrl-${id}`
+      if (IMG_BUTTON_IDS.has(id)) btn.classList.add('img-btn')
       if (id === 'driftL') btn.classList.add('ctrl-drift')
       else if (id === 'brakeL') btn.classList.add('ctrl-brake')
       else if (id === 'pause' || id === 'reset' || id === 'camera') btn.classList.add('ctrl-util')
@@ -392,7 +388,7 @@ export class TouchController {
         : clamp((kart.driftTime * tuning.drift.boostPerSecond) / tuning.drift.maxBoostTime, 0, 1)
       const dash = (DRIFT_RING_C * (1 - fill)).toFixed(1)
       const charge = boosting ? 'boost' : ready ? 'ready' : fill > 0.02 ? 'charging' : ''
-      const label = boosting ? 'BOOST' : ready ? 'GO!' : 'DRIFT'
+      const label = boosting ? 'BOOST!' : ready ? 'GO!' : ''
       for (const d of this.driftVisuals) {
         if (d.btn.hidden) continue
         if (d.ring.style.strokeDashoffset !== dash) d.ring.style.strokeDashoffset = dash
