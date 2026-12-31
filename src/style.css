@@ -22,6 +22,11 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+  --hud-pad: clamp(12px, 2vmin, 18px);
+  --pad-top: max(var(--hud-pad), calc(var(--safe-top) + 10px));
+  --pad-right: max(var(--hud-pad), calc(var(--safe-right) + 10px));
+  --pad-bottom: max(var(--hud-pad), calc(var(--safe-bottom) + 10px));
+  --pad-left: max(var(--hud-pad), calc(var(--safe-left) + 10px));
   font-family: 'Fredoka', 'Nunito', 'Segoe UI Rounded', 'Trebuchet MS', system-ui, sans-serif;
   color: var(--ink);
 }
@@ -213,7 +218,7 @@ button.btn-icon-only.btn-ears::after { right: 5px; width: 14px; height: 10px; to
 
 /* Unified top-right Rank Medal + Cat-Eared Lap Timer & Minimap Card */
 #corner-hud {
-  position: absolute; top: max(16px, calc(var(--safe-top) + 10px)); right: max(14px, var(--safe-right));
+  position: absolute; top: var(--pad-top); right: var(--pad-right);
   display: flex; align-items: flex-start; gap: 10px;
 }
 #place-badge {
@@ -315,26 +320,25 @@ button.btn-icon-only.btn-ears::after { right: 5px; width: 14px; height: 10px; to
 
 /* Desktop Key Hints Bar */
 #keys {
-  left: max(18px, var(--safe-left)); bottom: max(18px, var(--safe-bottom));
+  left: var(--pad-left); bottom: var(--pad-bottom);
   padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 6px 12px;
-  font-size: 12px; font-weight: 700; max-width: calc(100vw - 290px);
+  font-size: 12px; font-weight: 700; max-width: calc(100vw - 260px);
 }
 #keys b {
   background: var(--ink); color: var(--cream); border-radius: 6px;
   padding: 2px 7px; margin-right: 4px; font-size: 11px;
 }
 
-/* Illustrated Speedometer Arc & Drift Boost Gauge (hud-speedometer-* & hud-boost-*) */
+/* Illustrated Speedometer Arc & Drift Boost Gauge (transparent, no background card) */
 .speed-card {
-  position: absolute; right: max(18px, var(--safe-right)); bottom: max(14px, var(--safe-bottom));
-  width: clamp(232px, 24vw, 278px); padding: 8px 12px 10px; text-align: center;
-  background: rgb(255 249 238 / 0.84); color: var(--ink);
-  border-radius: 26px; backdrop-filter: blur(4px);
-  box-shadow: 0 6px 20px rgb(63 36 18 / 0.18), inset 0 0 0 2px rgb(255 255 255 / 0.65);
+  position: absolute; right: var(--pad-right); bottom: var(--pad-bottom);
+  width: clamp(182px, 19vw, 220px); padding: 0; text-align: center;
+  background: none; border: 0; box-shadow: none; color: var(--ink);
   contain: layout style;
 }
 .speed-arc-box {
-  position: relative; width: 100%; aspect-ratio: 741 / 213; margin-bottom: -24px;
+  position: relative; width: 100%; aspect-ratio: 741 / 213; margin-bottom: -18px;
+  filter: drop-shadow(0 2px 5px rgb(63 36 18 / 0.28));
 }
 .speed-arc-img {
   position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none;
@@ -343,28 +347,29 @@ button.btn-icon-only.btn-ears::after { right: 5px; width: 14px; height: 10px; to
 .speed-paw-img {
   position: absolute; left: 4%; top: 82%; width: 12.2%; height: auto;
   translate: -50% -50%; pointer-events: none;
-  filter: drop-shadow(0 2px 3px rgb(63 36 18 / 0.3));
+  filter: drop-shadow(0 2px 3px rgb(63 36 18 / 0.35));
 }
 .speed-readout {
   position: relative; z-index: 1;
-  display: inline-flex; align-items: baseline; justify-content: center; gap: 4px;
+  display: inline-flex; align-items: baseline; justify-content: center; gap: 3px;
   font-variant-numeric: tabular-nums; line-height: 1;
+  text-shadow:
+    0 2px 0 #fff9ee, 0 -1.5px 0 #fff9ee, 1.5px 0 0 #fff9ee, -1.5px 0 0 #fff9ee,
+    1px 1.5px 0 #fff9ee, -1px 1.5px 0 #fff9ee, 0 3px 8px rgb(63 36 18 / 0.35);
 }
-.speed-readout strong { font-size: clamp(28px, 3vw, 35px); font-weight: 900; color: var(--ink-deep); }
-.speed-readout span { font-size: 13px; font-weight: 800; color: var(--dim); }
+.speed-readout strong { font-size: clamp(23px, 2.5vw, 30px); font-weight: 900; color: var(--ink-deep); }
+.speed-readout span { font-size: 12px; font-weight: 900; color: var(--ink); }
 .boost-box {
-  position: relative; width: 88%; aspect-ratio: 532 / 134; margin: 4px auto 2px;
+  position: relative; width: 88%; aspect-ratio: 532 / 134; margin: 2px auto 0;
+  filter: drop-shadow(0 2px 4px rgb(63 36 18 / 0.26));
 }
 .boost-img {
   position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none;
 }
 .boost-fill-img { clip-path: inset(0 100% 0 0); }
 .speed-card[data-boost="boost"] .boost-box {
-  filter: drop-shadow(0 0 8px rgb(255 170 36 / 0.85));
+  filter: drop-shadow(0 0 8px rgb(255 170 36 / 0.9));
 }
-#boost-text { display: block; color: var(--dim); font-size: 11px; font-weight: 700; line-height: 1.2; }
-.speed-card[data-boost="ready"] #boost-text,
-.speed-card[data-boost="boost"] #boost-text { color: var(--coral-deep); font-weight: 900; }
 
 /* ==========================================================================
    Illustrated Music Pill & Track Picker (pill-bgm-menu-blank & pill-bgm-race-blank)
@@ -374,9 +379,9 @@ button.btn-icon-only.btn-ears::after { right: 5px; width: 14px; height: 10px; to
   display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
   pointer-events: none; transition: opacity 260ms ease;
 }
-.music-pill.in-menu { right: max(18px, var(--safe-right)); bottom: max(14px, var(--safe-bottom)); }
+.music-pill.in-menu { right: var(--pad-right); bottom: var(--pad-bottom); }
 .music-pill.in-drive {
-  top: max(10px, var(--safe-top)); left: max(12px, var(--safe-left));
+  top: var(--pad-top); left: var(--pad-left);
   align-items: flex-start; opacity: 0.95;
 }
 .music-pill.in-drive:hover,
@@ -490,44 +495,71 @@ button.btn-icon-only.btn-ears::after { right: 5px; width: 14px; height: 10px; to
 .music-item small { color: var(--dim); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .music-item .item-num { color: var(--dim); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
 
-/* Pause menu embedded music strip */
+/* Pause menu embedded music strip (click track name to toggle song list) */
 .pause-music {
-  display: flex; align-items: center; gap: 10px;
-  padding: 8px 10px 8px 12px; border-radius: 14px;
+  display: grid; gap: 6px;
+  padding: 6px 10px 6px 8px; border-radius: 14px;
   background: var(--cream-soft); border: 2px solid rgb(92 58 33 / 0.25);
 }
+.pause-music-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pause-music-info {
+  flex: 1 1 auto; min-width: 0; min-height: 0;
+  display: flex; align-items: center; gap: 10px;
+  padding: 4px 8px; border: 0; border-radius: 10px;
+  background: transparent; box-shadow: none; color: var(--ink); text-align: left; cursor: default;
+}
+.pause-music-info:hover, .pause-music-info:active { transform: none; box-shadow: none; filter: none; }
+.pause-music-info.can-pick { cursor: pointer; }
+.pause-music-info.can-pick:hover { background: rgb(92 58 33 / 0.08); }
 .pause-music-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; line-height: 1.2; }
 .pause-music-text small { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
 .pause-music-text strong { font-size: 14px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pause-music-caret {
+  width: 16px; height: 16px; flex: none; color: var(--dim);
+  transition: transform 140ms ease; display: none;
+}
+.pause-music-info.can-pick .pause-music-caret { display: block; }
+.pause-music.open .pause-music-caret { transform: rotate(180deg); }
 .pause-music .music-btn { width: 34px; height: 34px; }
 .pause-music .music-btn svg { width: 17px; height: 17px; }
+.pause-music-list {
+  display: grid; gap: 2px; max-height: min(176px, 34dvh); overflow: auto;
+  padding-top: 6px; border-top: 2px dashed rgb(92 58 33 / 0.18);
+}
 
 /* ==========================================================================
    Touch HUD & Cozy Cat-Eared Touch Controls (Sheet 1)
    ========================================================================== */
 body.touch-on #keys { display: none !important; }
 body.touch-on .music-pill.in-drive {
-  top: max(68px, calc(11dvh + 26px), calc(var(--safe-top) + 58px)); left: max(10px, var(--safe-left));
-  opacity: 0.88;
+  /* Align directly on the same top row, immediately to the right of Pause / Reset / Camera. */
+  top: var(--pad-top);
+  left: var(--touch-util-end, calc(var(--pad-left) + 186px));
+  opacity: 0.92;
 }
 body.touch-on .music-pill.in-drive.fresh { opacity: 1; }
-body.touch-on .music-pill.in-drive .music-main { width: 192px; }
+body.touch-on .music-pill.in-drive .music-main {
+  width: clamp(168px, 23vw, 214px);
+  margin-top: calc((var(--touch-util-h, 54px) - clamp(168px, 23vw, 214px) * 175 / 649) * 0.5);
+}
 body.touch-on .music-pill.in-drive .music-skip-btns { display: none; }
 body.touch-on .music-pill.in-drive .music-text small { font-size: 7.5px; }
 body.touch-on .music-pill.in-drive .music-text strong { font-size: 10.5px; }
 
 body.touch-on #speed {
-  left: 50%; right: auto; bottom: max(5px, var(--safe-bottom)); translate: -50% 0;
-  width: clamp(176px, 25vw, 212px); padding: 4px 10px 6px; border-radius: 18px;
+  left: 50%; right: auto; bottom: var(--pad-bottom); translate: -50% 0;
+  width: clamp(124px, 18vw, 152px); padding: 0;
 }
-body.touch-on .speed-arc-box { margin-bottom: -16px; }
-body.touch-on .speed-readout strong { font-size: clamp(19px, 5dvh, 25px); }
-body.touch-on .speed-readout span { font-size: 11px; }
-body.touch-on .boost-box { width: 92%; margin: 2px auto 1px; }
-body.touch-on #boost-text { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-body.touch-on #note { top: max(56px, 16dvh); }
+body.touch-on .speed-arc-box { margin-bottom: -13px; }
+body.touch-on .speed-readout strong { font-size: clamp(17px, 4.4dvh, 22px); }
+body.touch-on .speed-readout span { font-size: 10px; }
+body.touch-on .boost-box { width: 92%; margin: 1px auto 0; }
+body.touch-on #note { top: max(68px, 17dvh); }
 
-#touch-hud { position: fixed; inset: 0; z-index: 12; pointer-events: none; touch-action: none; }
+#touch-hud {
+  position: fixed; inset: 0; z-index: 12; pointer-events: none; touch-action: none;
+  padding: var(--pad-top) var(--pad-right) var(--pad-bottom) var(--pad-left);
+}
 #touch-hud.editing {
   pointer-events: auto;
   background-color: rgb(63 36 18 / 0.42);
@@ -557,12 +589,12 @@ body.touch-on #note { top: max(56px, 16dvh); }
 .touch-btn {
   position: absolute; z-index: 2; pointer-events: auto; touch-action: none;
   translate: -50% -50%; transform: scale(var(--ctrl-scale, 1));
-  opacity: var(--touch-opacity, 0.88);
+  opacity: var(--touch-opacity, 0.6);
   display: grid; place-items: center; gap: 1px; padding: 0; min-height: 0;
   color: var(--ink);
   border: 3px solid var(--ink);
   box-shadow: inset 0 3px 0 rgb(255 255 255 / 0.35), inset 0 -4px 0 rgb(92 58 33 / 0.26), 0 5px 14px rgb(63 36 18 / 0.32);
-  transition: transform 60ms ease, filter 80ms ease, box-shadow 80ms ease;
+  transition: transform 60ms ease, filter 80ms ease, opacity 80ms ease, box-shadow 80ms ease;
 }
 .touch-btn::before { content: ''; position: absolute; inset: -14px; border-radius: inherit; }
 .touch-btn:active { transform: scale(var(--ctrl-scale, 1)); }
@@ -585,6 +617,7 @@ body.touch-on #note { top: max(56px, 16dvh); }
 }
 .touch-btn.img-btn.pressed {
   transform: scale(calc(var(--ctrl-scale, 1) * 1.07));
+  opacity: min(1, calc(var(--touch-opacity, 0.6) + 0.28));
   filter: brightness(1.07);
 }
 .touch-btn.img-btn.pressed .ctrl-img {
@@ -612,7 +645,7 @@ body.touch-on #note { top: max(56px, 16dvh); }
 
 /* Illustrated Golden Cat-Eared Drift Button with Charge Ring (Sheet 1) */
 .ctrl-drift {
-  width: clamp(106px, 29dvh, 136px); height: clamp(106px, 29dvh, 136px); border-radius: 50%;
+  width: clamp(122px, 34dvh, 156px); height: clamp(122px, 34dvh, 156px); border-radius: 50%;
 }
 .ctrl-drift .drift-ring {
   position: absolute; inset: 7% 6% 5% 6%; width: 88%; height: 88%;
@@ -637,7 +670,7 @@ body.touch-on #note { top: max(56px, 16dvh); }
 
 /* Illustrated Coral Brake & Mint Gas Buttons (Sheet 1) */
 .ctrl-brake {
-  width: clamp(78px, 22dvh, 98px); height: clamp(78px, 22dvh, 98px); border-radius: 50%;
+  width: clamp(62px, 17dvh, 78px); height: clamp(62px, 17dvh, 78px); border-radius: 50%;
 }
 .ctrl-gas {
   width: clamp(78px, 22dvh, 96px); height: clamp(78px, 22dvh, 96px); border-radius: 50%;
@@ -654,6 +687,7 @@ body.touch-on #note { top: max(56px, 16dvh); }
 /* Illustrated Cream Cat-Eared Utility Buttons: Pause, Reset, Camera (Sheet 1) */
 .ctrl-util {
   width: clamp(50px, 14dvh, 58px); height: clamp(50px, 14dvh, 58px); border-radius: 50%;
+  opacity: min(1, calc(var(--touch-opacity, 0.6) + 0.25));
 }
 .ctrl-util::before { inset: -6px; }
 
@@ -1134,7 +1168,7 @@ dd, #standings span { font-weight: 800; color: var(--ink-deep); font-variant-num
 }
 .settings-group { display: grid; gap: 11px; }
 #settings label {
-  display: grid; grid-template-columns: 1fr minmax(124px, 174px) 32px; gap: 10px; align-items: center;
+  display: grid; grid-template-columns: 1fr minmax(124px, 174px) 40px; gap: 10px; align-items: center;
   min-height: 38px; font-size: 14px; font-weight: 700; color: var(--ink);
 }
 #settings label:has(select) { grid-template-columns: 1fr minmax(168px, 214px); }
@@ -1280,7 +1314,7 @@ dd, #standings span { font-weight: 800; color: var(--ink-deep); font-variant-num
   .scheme-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ctrl-sliders { grid-template-columns: 1fr; }
   .ctrl-select { margin-left: 0; }
-  #settings label { grid-template-columns: 1fr minmax(108px, 140px) 32px; gap: 8px; font-size: 14px; }
+  #settings label { grid-template-columns: 1fr minmax(108px, 140px) 40px; gap: 8px; font-size: 14px; }
   #settings label:has(select) { grid-template-columns: 1fr minmax(132px, 166px); }
   .dialog-head { flex-wrap: wrap; }
 }
@@ -1310,7 +1344,7 @@ dd, #standings span { font-weight: 800; color: var(--ink-deep); font-variant-num
   #lobby-go { min-height: 38px; padding: 6px 14px; font-size: 14px; }
   #lobby-go.has-img { height: 39px; padding: 0; }
   button.btn-icon-img { height: 40px; }
-  #corner-hud { top: max(8px, var(--safe-top)); right: max(10px, var(--safe-right)); gap: 6px; }
+  #corner-hud { top: var(--pad-top); right: var(--pad-right); gap: 6px; }
   #place-badge { width: 46px; height: 54px; }
   .rank-pill { width: 42px; height: 42px; font-size: 15px; }
   .hud-card { width: clamp(204px, 50dvh, 246px); }
@@ -1324,7 +1358,9 @@ dd, #standings span { font-weight: 800; color: var(--ink-deep); font-variant-num
   .dialog-head { padding-bottom: 8px; margin-bottom: 8px; }
   .dialog-head h2 { font-size: 20px; }
   .dialog-actions button, .dialog-head > button { padding: 6px 12px; font-size: 13px; min-height: 34px; }
-  .pause-panel { padding: 12px 16px; gap: 8px; }
+  .pause-panel { padding: 10px 14px; gap: 7px; }
+  .pause-music { padding: 5px 8px 5px 6px; gap: 5px; }
+  .pause-music-list { max-height: 120px; }
   .music-pill.in-menu { right: max(14px, var(--safe-right)); bottom: max(8px, var(--safe-bottom)); }
   .music-pill.in-menu.in-menu-top { top: max(10px, var(--safe-top)); bottom: auto; }
   #lobby { padding-bottom: max(56px, calc(var(--safe-bottom) + 48px)); }

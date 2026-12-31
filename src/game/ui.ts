@@ -246,6 +246,7 @@ export class UI {
   private lobbyIsHost = true
   private tiltStatus: TiltStatus = 'idle'
   private musicListOpen = false
+  private pauseMusicListOpen = false
   private hasMusic = false
   private lastMusicChange = -1
   private musicSnap: MusicSnapshot | null = null
@@ -282,6 +283,10 @@ export class UI {
       if (this.musicSnap?.mode !== 'track' || el('music-list').childElementCount === 0) return
       this.setMusicListOpen(!this.musicListOpen)
       blurIfDriving(e)
+    })
+    el('pause-music-info').addEventListener('click', () => {
+      if (this.musicSnap?.mode !== 'track' || el('pause-music-list').childElementCount === 0) return
+      this.setPauseMusicListOpen(!this.pauseMusicListOpen)
     })
     document.addEventListener('pointerdown', e => {
       if (!this.musicListOpen) return
@@ -511,6 +516,7 @@ export class UI {
   go(screen: Screen) {
     this.screen = screen
     this.setMusicListOpen(false)
+    this.setPauseMusicListOpen(false)
     for (const s of ['menu', 'lobby', 'pause', 'results'] as const) show(s, s === screen && !this.editingLayout)
     show('hud', (screen === 'drive' || screen === 'pause') && !this.editingLayout)
     this.syncMusicVisibility()
@@ -623,6 +629,13 @@ export class UI {
     el('music-info').setAttribute('aria-expanded', String(open))
   }
 
+  private setPauseMusicListOpen(open: boolean) {
+    this.pauseMusicListOpen = open
+    show('pause-music-list', open)
+    el('pause-music').classList.toggle('open', open)
+    el('pause-music-info').setAttribute('aria-expanded', String(open))
+  }
+
   private syncMusicVisibility() {
     const pill = el('music-pill')
     const inMenu = this.screen === 'menu' || this.screen === 'lobby'
@@ -637,24 +650,30 @@ export class UI {
 
   setMusicTracks(tracks: readonly MusicTrack[]) {
     const list = el('music-list')
+    const pauseList = el('pause-music-list')
     list.replaceChildren()
+    pauseList.replaceChildren()
     tracks.forEach((t, i) => {
-      const btn = document.createElement('button')
-      btn.type = 'button'
-      btn.className = 'music-item'
-      btn.role = 'option'
-      btn.dataset.songId = t.id
-      btn.setAttribute('aria-selected', 'false')
-      const num = Object.assign(document.createElement('span'), { className: 'item-num', textContent: String(i + 1) })
-      const title = Object.assign(document.createElement('span'), { textContent: t.title })
-      const len = Object.assign(document.createElement('small'), { textContent: songLength(t.duration) })
-      btn.append(num, title, len)
-      btn.addEventListener('click', () => {
-        this.act.musicSelect(t.id)
-        this.setMusicListOpen(false)
-        if (this.screen === 'drive') btn.blur()
-      })
-      list.append(btn)
+      const makeItem = (closeFn: () => void, blurOnDrive: boolean) => {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'music-item'
+        btn.role = 'option'
+        btn.dataset.songId = t.id
+        btn.setAttribute('aria-selected', 'false')
+        const num = Object.assign(document.createElement('span'), { className: 'item-num', textContent: String(i + 1) })
+        const title = Object.assign(document.createElement('span'), { textContent: t.title })
+        const len = Object.assign(document.createElement('small'), { textContent: songLength(t.duration) })
+        btn.append(num, title, len)
+        btn.addEventListener('click', () => {
+          this.act.musicSelect(t.id)
+          closeFn()
+          if (blurOnDrive && this.screen === 'drive') btn.blur()
+        })
+        return btn
+      }
+      list.append(makeItem(() => this.setMusicListOpen(false), true))
+      pauseList.append(makeItem(() => this.setPauseMusicListOpen(false), false))
     })
   }
 
@@ -696,12 +715,16 @@ export class UI {
       btn.hidden = !isTrack || snap.total <= 1
     }
     const infoBtn = el('music-info')
+    const pauseInfoBtn = el('pause-music-info')
     const canPick = isTrack && snap.total > 1
     infoBtn.classList.toggle('can-pick', canPick)
     infoBtn.title = canPick ? `${snap.track.title} — click to pick song` : snap.track.title
+    pauseInfoBtn.classList.toggle('can-pick', canPick)
+    pauseInfoBtn.title = canPick ? `${snap.track.title} — click to pick song` : snap.track.title
     if (!canPick && this.musicListOpen) this.setMusicListOpen(false)
+    if (!canPick && this.pauseMusicListOpen) this.setPauseMusicListOpen(false)
 
-    for (const item of document.querySelectorAll<HTMLElement>('#music-list [data-song-id]')) {
+    for (const item of document.querySelectorAll<HTMLElement>('#music-list [data-song-id], #pause-music-list [data-song-id]')) {
       item.setAttribute('aria-selected', String(item.dataset.songId === snap.track.id))
     }
 
@@ -719,10 +742,11 @@ export class UI {
     }
   }
 
-  setRotateOverlay(visible: boolean, note: string, canLock: boolean) {
+  setRotateOverlay(visible: boolean, note: string, canLock: boolean, showExit = true) {
     show('rotate-overlay', visible)
     text('rotate-note', note)
     show('rotate-lock', canLock)
+    show('rotate-menu', showExit)
     text('rotate-menu', this.editingLayout ? 'Back to controls' : 'Back to menu')
   }
 
@@ -751,7 +775,7 @@ export class UI {
       if (input instanceof HTMLInputElement && input.type === 'checkbox') input.checked = value === true
       else if (typeof value === 'number') {
         input.value = String(Math.round(value * 100))
-        input.nextElementSibling!.textContent = input.value
+        input.nextElementSibling!.textContent = input.name === 'touchOpacity' ? `${input.value}%` : input.value
       } else input.value = String(value)
     }
 
@@ -1027,7 +1051,6 @@ export class UI {
     const speedBox = el('speed')
     const boostState = boosting ? 'boost' : boostReady ? 'ready' : barRatio > 0.02 ? 'charging' : ''
     if (speedBox.dataset.boost !== boostState) speedBox.dataset.boost = boostState
-    text('boost-text', boosting ? 'BOOST!' : boostReady ? 'Let go to boost!' : 'Drift to charge a boost')
 
     el('corner-hud').classList.toggle('racing', racing)
     show('laps', racing)

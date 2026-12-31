@@ -138,10 +138,10 @@ export function defaultLayout(scheme: ControlScheme, autoAccelerate: boolean, fl
     left: { x: 0.105, y: 0.77, scale: 1 },
     right: { x: 0.245, y: 0.77, scale: 1 },
     wheel: { x: 0.165, y: 0.72, scale: 1 },
-    drift: { x: 0.89, y: 0.76, scale: 1 },
-    brake: autoAccelerate ? { x: 0.735, y: 0.81, scale: 1 } : { x: 0.655, y: 0.82, scale: 1 },
-    driftL: { x: 0.11, y: 0.76, scale: 1 },
-    brakeL: { x: 0.255, y: 0.82, scale: 1 },
+    drift: { x: 0.885, y: 0.74, scale: 1 },
+    brake: autoAccelerate ? { x: 0.73, y: 0.82, scale: 1 } : { x: 0.65, y: 0.82, scale: 1 },
+    driftL: { x: 0.115, y: 0.74, scale: 1 },
+    brakeL: { x: 0.265, y: 0.82, scale: 1 },
     gas: { x: 0.76, y: 0.65, scale: 1 },
     // Top-left keeps utility controls clear of the F3 diagnostic bar (top-center) and combined lap+map (top-right).
     pause: { x: 0.055, y: 0.11, scale: 1 },
@@ -151,11 +151,11 @@ export function defaultLayout(scheme: ControlScheme, autoAccelerate: boolean, fl
 
   // Tap to steer puts Drift and Brake on both sides so whichever thumb is steering, the free thumb can drift or brake.
   if (scheme === 'tap') {
-    base.driftL = { x: 0.11, y: 0.76, scale: 1 }
-    base.brakeL = { x: 0.255, y: 0.82, scale: 1 }
-    base.drift = { x: 0.89, y: 0.76, scale: 1 }
+    base.driftL = { x: 0.115, y: 0.74, scale: 1 }
+    base.brakeL = { x: 0.265, y: 0.82, scale: 1 }
+    base.drift = { x: 0.885, y: 0.74, scale: 1 }
     if (autoAccelerate) {
-      base.brake = { x: 0.745, y: 0.82, scale: 1 }
+      base.brake = { x: 0.735, y: 0.82, scale: 1 }
     } else {
       base.brake = { x: 0.65, y: 0.82, scale: 1 }
       base.gas = { x: 0.76, y: 0.64, scale: 1 }

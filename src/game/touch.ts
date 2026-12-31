@@ -10,7 +10,6 @@ import {
   type ControlId,
   type CustomLayout,
   mirrorLayout,
-  resolveControlSlot,
   SLOT_MAX_SCALE,
   SLOT_MIN_SCALE,
   tiltAngleFromOrientation,
@@ -135,7 +134,7 @@ export class TouchController {
   // Layout editor draft state
   private draftLayout: CustomLayout = {}
   private draftFlip = false
-  private draftOpacity = 0.85
+  private draftOpacity = 0.6
   private selectedId: ControlId = 'drift'
   private dragState: { pointerId: number; id: ControlId; offsetX: number; offsetY: number } | null = null
   private onEditorSave: ((result: EditorResult) => void) | null = null
@@ -329,6 +328,7 @@ export class TouchController {
     this.tiltBar.hidden = !(this.enabled && this.driving && !this.editing && this.config.scheme === 'tilt')
     this.toolbar.hidden = !this.editing
     this.syncTiltButton()
+    if (show) this.renderLayout()
   }
 
   /** Clears every held touch so opening a menu or rotating never leaves steering stuck. */
@@ -414,26 +414,151 @@ export class TouchController {
     }
   }
 
+  /** Measures the actual rendered (or estimated) pixel size of a touch button. */
+  private buttonSize(id: ControlId, w: number, h: number): { w: number; h: number } {
+    const btn = this.buttons.get(id)!
+    if (btn.offsetWidth > 0 && btn.offsetHeight > 0) return { w: btn.offsetWidth, h: btn.offsetHeight }
+    if (id === 'pause' || id === 'reset' || id === 'camera') { const s = clamp(h * 0.14, 48, 56); return { w: s, h: s } }
+    if (id === 'left' || id === 'right') return { w: clamp(w * 0.13, 92, 126), h: clamp(h * 0.24, 86, 114) }
+    if (id === 'wheel') { const s = clamp(h * 0.34, 124, 162); return { w: s, h: s } }
+    if (id === 'drift' || id === 'driftL') { const s = clamp(h * 0.34, 122, 156); return { w: s, h: s } }
+    if (id === 'brake' || id === 'brakeL') { const s = clamp(h * 0.17, 62, 78); return { w: s, h: s } }
+    const s = clamp(h * 0.22, 78, 96)
+    return { w: s, h: s }
+  }
+
+  /**
+   * Computes edge-anchored default button slots aligned to the exact screen HUD padding so controls and HUD
+   * share the same top, bottom, left and right margins across every aspect ratio (phones, tablets, desktop).
+   * Any user-customized slot in `cfg.layout[id]` overrides this default cleanly.
+   */
+  private resolveSlot(id: ControlId, cfg: TouchConfig): { x: number; y: number; scale: number } {
+    const custom = cfg.layout[id]
+    if (custom) return clampSlot(custom)
+
+    const W = Math.max(1, window.innerWidth)
+    const H = Math.max(1, window.innerHeight)
+    const cs = getComputedStyle(this.root)
+    const padFallback = clamp(Math.min(W, H) * 0.02, 12, 18)
+    const padT = parseFloat(cs.paddingTop) || padFallback
+    const padR = parseFloat(cs.paddingRight) || padFallback
+    const padB = parseFloat(cs.paddingBottom) || padFallback
+    const padL = parseFloat(cs.paddingLeft) || padFallback
+
+    const util = this.buttonSize('pause', W, H)
+    const uGap = 8
+    const sGap = 12
+    const aGap = 14
+
+    if (id === 'pause' || id === 'reset' || id === 'camera') {
+      const idx = id === 'pause' ? 0 : id === 'reset' ? 1 : 2
+      const cx = padL + util.w * 0.5 + idx * (util.w + uGap)
+      const cy = padT + util.h * 0.5
+      return { x: cx / W, y: cy / H, scale: 1 }
+    }
+
+    const leftSz = this.buttonSize('left', W, H)
+    const wheelSz = this.buttonSize('wheel', W, H)
+    const driftSz = this.buttonSize('drift', W, H)
+    const brakeSz = this.buttonSize('brake', W, H)
+    const gasSz = this.buttonSize('gas', W, H)
+
+    let cx = W * 0.5
+    let cy = H - padB - 48
+
+    if (id === 'left' || id === 'right') {
+      cy = H - padB - leftSz.h * 0.5
+      if (!cfg.flip) {
+        cx = id === 'left'
+          ? padL + leftSz.w * 0.5
+          : padL + leftSz.w + sGap + leftSz.w * 0.5
+      } else {
+        cx = id === 'right'
+          ? W - padR - leftSz.w * 0.5
+          : W - padR - leftSz.w - sGap - leftSz.w * 0.5
+      }
+      return { x: cx / W, y: cy / H, scale: 1 }
+    }
+
+    if (id === 'wheel') {
+      cy = H - padB - wheelSz.h * 0.5
+      cx = cfg.flip ? W - padR - wheelSz.w * 0.5 : padL + wheelSz.w * 0.5
+      return { x: cx / W, y: cy / H, scale: 1 }
+    }
+
+    if (id === 'driftL') {
+      return { x: (padL + driftSz.w * 0.5) / W, y: (H - padB - driftSz.h * 0.5) / H, scale: 1 }
+    }
+    if (id === 'brakeL') {
+      return { x: (padL + driftSz.w + aGap + brakeSz.w * 0.5) / W, y: (H - padB - brakeSz.h * 0.5) / H, scale: 1 }
+    }
+
+    if (cfg.scheme === 'tilt') {
+      if (id === 'brake') {
+        cx = padL + brakeSz.w * 0.5
+        cy = H - padB - brakeSz.h * 0.5
+      } else if (cfg.autoAccelerate) {
+        cx = W - padR - driftSz.w * 0.5
+        cy = H - padB - driftSz.h * 0.5
+      } else if (id === 'gas') {
+        cx = W - padR - gasSz.w * 0.5
+        cy = H - padB - gasSz.h * 0.5
+      } else {
+        cx = W - padR - gasSz.w - aGap - driftSz.w * 0.5
+        cy = H - padB - driftSz.h * 0.5
+      }
+      if (cfg.flip) cx = W - cx
+      return { x: cx / W, y: cy / H, scale: 1 }
+    }
+
+    // arrows, wheel, and right-side tap actions
+    if (id === 'drift') {
+      cx = W - padR - driftSz.w * 0.5
+      cy = H - padB - driftSz.h * 0.5
+    } else if (id === 'brake') {
+      cx = W - padR - driftSz.w - aGap - brakeSz.w * 0.5
+      cy = H - padB - brakeSz.h * 0.5
+    } else if (id === 'gas') {
+      cx = W - padR - driftSz.w - aGap - gasSz.w * 0.5
+      cy = H - padB - brakeSz.h - 12 - gasSz.h * 0.5
+    }
+    if (cfg.flip && cfg.scheme !== 'tap') cx = W - cx
+    return { x: cx / W, y: cy / H, scale: 1 }
+  }
+
   private renderLayout() {
     const cfg = this.activeConfig()
     const visible = new Set(activeControlIds(cfg.scheme, cfg.autoAccelerate))
     this.root.style.setProperty('--touch-opacity', String(cfg.opacity))
 
+    const resolved = new Map<ControlId, { x: number; y: number; scale: number }>()
     for (const id of ALL_CONTROL_IDS) {
       const btn = this.buttons.get(id)!
       const on = visible.has(id)
       btn.hidden = !on
       if (!on) continue
-      const slot = resolveControlSlot(id, cfg)
+      const slot = this.resolveSlot(id, cfg)
+      resolved.set(id, slot)
       btn.style.left = `${(slot.x * 100).toFixed(2)}%`
       btn.style.top = `${(slot.y * 100).toFixed(2)}%`
       btn.style.setProperty('--ctrl-scale', slot.scale.toFixed(3))
       btn.classList.toggle('selected', this.editing && id === this.selectedId)
     }
 
+    // Publish the right edge and height of the top-left utility row so the Race BGM pill aligns on the exact same row.
+    const W = Math.max(1, window.innerWidth)
+    const H = Math.max(1, window.innerHeight)
+    const utilSz = this.buttonSize('pause', W, H)
+    const cam = resolved.get('camera')
+    if (cam) {
+      const rightEdge = Math.round(cam.x * W + (utilSz.w * cam.scale) * 0.5 + 10)
+      document.documentElement.style.setProperty('--touch-util-end', `${rightEdge}px`)
+      document.documentElement.style.setProperty('--touch-util-h', `${Math.round(utilSz.h * cam.scale)}px`)
+    }
+
     // Wrap nearby arrow buttons in one wide invisible hit zone so taps near edges or in the gap still steer cleanly.
     if (visible.has('left') && visible.has('right')) {
-      const l = resolveControlSlot('left', cfg), r = resolveControlSlot('right', cfg)
+      const l = resolved.get('left')!, r = resolved.get('right')!
       const grouped = Math.abs(l.x - r.x) <= 0.35 && Math.abs(l.y - r.y) <= 0.25
       this.steerZone.classList.toggle('split', !grouped)
       if (grouped) {
@@ -710,7 +835,7 @@ export class TouchController {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight)
     const nx = (e.clientX - offsetX) / w
     const ny = (e.clientY - offsetY) / h
-    const current = resolveControlSlot(id, this.activeConfig())
+    const current = this.resolveSlot(id, this.activeConfig())
     this.draftLayout[id] = clampSlot({ x: nx, y: ny, scale: current.scale })
     // Move the floating toolbar out of the way when positioning buttons near the top or bottom edge.
     if (ny < 0.24) this.toolbar.classList.add('dock-bottom')
@@ -729,7 +854,7 @@ export class TouchController {
     this.toolbar.addEventListener('pointerdown', e => e.stopPropagation())
 
     sizeInput.addEventListener('input', () => {
-      const slot = resolveControlSlot(this.selectedId, this.activeConfig())
+      const slot = this.resolveSlot(this.selectedId, this.activeConfig())
       this.draftLayout[this.selectedId] = clampSlot({ ...slot, scale: Number(sizeInput.value) / 100 })
       this.renderLayout()
     })
@@ -747,7 +872,7 @@ export class TouchController {
 
     resetBtn.addEventListener('click', () => {
       this.draftLayout = {}
-      this.draftOpacity = 0.85
+      this.draftOpacity = 0.6
       this.renderLayout()
     })
 
@@ -757,7 +882,7 @@ export class TouchController {
 
   private syncToolbar() {
     const cfg = this.activeConfig()
-    const slot = resolveControlSlot(this.selectedId, cfg)
+    const slot = this.resolveSlot(this.selectedId, cfg)
     const nameEl = this.toolbar.querySelector<HTMLElement>('[data-ed="name"]')!
     const sizeInput = this.toolbar.querySelector<HTMLInputElement>('[data-ed="size"]')!
     const sizeOut = this.toolbar.querySelector<HTMLElement>('[data-ed="size-out"]')!

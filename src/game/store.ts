@@ -45,7 +45,7 @@ export function defaultSettings(touch = isTouchDevice()): Settings {
     quality: defaultQuality(touch), master: 1, music: 0.75, engine: 1, effects: 1, cameraSpeed: 0.5, viewWidth: 0.5,
     hints: !touch, diagnostics: false, diagnosticsPos: 'top',
     touchMode: 'auto', controlScheme: 'arrows', autoAccelerate: true,
-    steerSensitivity: 0.5, flipControls: false, touchOpacity: 0.85, touchLayout: {},
+    steerSensitivity: 0.5, flipControls: false, touchOpacity: 0.6, touchLayout: {},
   }
 }
 

@@ -179,7 +179,7 @@ async function main() {
     || Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
 
   const wantsTouch = () => options.has('touch') || settings.touchMode === 'on' || (settings.touchMode === 'auto' && isTouchDevice())
-  const isPortraitBlocked = () => (isTouchDevice() || wantsTouch()) && innerHeight > innerWidth && (uiRef?.screen === 'drive' || touch.isEditing)
+  const isPortraitBlocked = () => (isTouchDevice() || wantsTouch()) && innerHeight > innerWidth
   const canLockLandscape = () => {
     const orient = screen.orientation as (ScreenOrientation & { lock?: (mode: string) => Promise<void> }) | undefined
     return Boolean(hasNativeFullscreen() && typeof orient?.lock === 'function')
@@ -229,12 +229,16 @@ async function main() {
     if (blocked) controls.release()
     if (uiRef) {
       const multiLive = session?.role === 'guest' || (session?.role === 'host' && !session.soloRace)
+      const inMenuOrLobby = uiRef.screen === 'menu' || uiRef.screen === 'lobby'
       const note = touch.isEditing
         ? 'Turn your phone sideways to arrange your landscape controls.'
-        : multiLive
-          ? 'Turn your phone sideways to race (online race keeps running).'
-          : 'Turn your phone sideways to race with two-thumb controls.'
-      uiRef.setRotateOverlay(blocked, note, canLockLandscape())
+        : inMenuOrLobby
+          ? 'Turn your phone sideways to play Nyankart in landscape.'
+          : multiLive
+            ? 'Turn your phone sideways to race (online race keeps running).'
+            : 'Turn your phone sideways to race with two-thumb controls.'
+      const showExit = touch.isEditing || !inMenuOrLobby
+      uiRef.setRotateOverlay(blocked, note, canLockLandscape(), showExit)
       const showFs = !isStandalone() && (hasNativeFullscreen() || isTouchDevice() || touchActive)
       uiRef.setFullscreenButton(showFs, Boolean(fullscreenElement()))
     }
@@ -969,10 +973,42 @@ async function main() {
       if (touch.isEditing) touch.closeEditor(false)
       else requestLeave()
     },
-    musicToggle: () => sound.toggleMusicPause(),
-    musicPrev: () => sound.prevTrack(),
-    musicNext: () => sound.nextTrack(),
-    musicSelect: id => sound.selectTrack(id),
+    musicToggle: () => {
+      if (settings.master <= 0.001 || settings.music <= 0.001) {
+        settings = { ...settings, master: settings.master <= 0.001 ? 1 : settings.master, music: settings.music <= 0.001 ? 0.75 : settings.music }
+        ui.syncSettings(settings)
+        apply(settings)
+        saveSettings(settings)
+      }
+      sound.toggleMusicPause()
+    },
+    musicPrev: () => {
+      if (settings.master <= 0.001 || settings.music <= 0.001) {
+        settings = { ...settings, master: settings.master <= 0.001 ? 1 : settings.master, music: settings.music <= 0.001 ? 0.75 : settings.music }
+        ui.syncSettings(settings)
+        apply(settings)
+        saveSettings(settings)
+      }
+      sound.prevTrack()
+    },
+    musicNext: () => {
+      if (settings.master <= 0.001 || settings.music <= 0.001) {
+        settings = { ...settings, master: settings.master <= 0.001 ? 1 : settings.master, music: settings.music <= 0.001 ? 0.75 : settings.music }
+        ui.syncSettings(settings)
+        apply(settings)
+        saveSettings(settings)
+      }
+      sound.nextTrack()
+    },
+    musicSelect: id => {
+      if (settings.master <= 0.001 || settings.music <= 0.001) {
+        settings = { ...settings, master: settings.master <= 0.001 ? 1 : settings.master, music: settings.music <= 0.001 ? 0.75 : settings.music }
+        ui.syncSettings(settings)
+        apply(settings)
+        saveSettings(settings)
+      }
+      sound.selectTrack(id)
+    },
   })
   uiRef = ui
   ui.setMusicTracks(musicCatalog.tracks)

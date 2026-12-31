@@ -19,9 +19,7 @@ export class Sound {
   private _volumes = { master: 1, music: 0.75, engine: 1, effects: 1 }
   private context: AudioContext | null = null
   private master: GainNode | null = null
-  private musicGain: GainNode | null = null
   private bgm: HTMLAudioElement | null = null
-  private bgmConnected = false
   private readonly effects = new Map<Effect, AudioBuffer>()
   private loops: { engine: AudioBuffer; skid: AudioBuffer } | null = null
   private voices: Voice[] = []
@@ -32,7 +30,6 @@ export class Sound {
   private musicDucked = false
   private deck: MusicDeck | null = null
   private activeFile: string | null = null
-  private switchToken = 0
   private readonly musicListeners = new Set<(snap: MusicSnapshot) => void>()
 
   constructor() {
@@ -40,20 +37,25 @@ export class Sound {
       removeEventListener('keydown', start)
       removeEventListener('pointerdown', start)
       removeEventListener('touchend', start)
+      removeEventListener('click', start)
       // Clicking the music play/pause button as the very first gesture should start music, not immediately pause it.
       this.unlockedByMusicToggle = e.target instanceof Element && Boolean(e.target.closest('[data-music-toggle]'))
       this.ensureStarted()
     }
     const wake = () => {
       if (this.context?.state === 'suspended') void this.context.resume()
-      if (this.started && !this.musicPaused && !document.hidden && this.bgm?.paused && this.activeFile) {
+      if (this.started && !this.musicPaused && !this.isSilenced() && !document.hidden && this.bgm?.paused && this.activeFile) {
+        this.applyBgmVolume()
         void this.bgm.play().then(() => this.emitMusic()).catch(() => {})
       }
     }
     addEventListener('keydown', start)
     addEventListener('pointerdown', start)
     addEventListener('touchend', start)
+    addEventListener('click', start)
     addEventListener('pointerdown', wake)
+    addEventListener('touchend', wake)
+    addEventListener('click', wake)
     addEventListener('keydown', wake)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
@@ -61,7 +63,8 @@ export class Sound {
         this.bgm?.pause()
       } else {
         void this.context?.resume()
-        if (this.started && !this.musicPaused && this.bgm && this.activeFile) {
+        if (this.started && !this.musicPaused && !this.isSilenced() && this.bgm && this.activeFile) {
+          this.applyBgmVolume()
           void this.bgm.play().then(() => this.emitMusic()).catch(() => {})
         }
       }
@@ -69,16 +72,26 @@ export class Sound {
     })
   }
 
+  private isSilenced(): boolean {
+    return this.muted || this._volumes.master <= 0.001 || this._volumes.music <= 0.001
+  }
+
   get volumes() { return this._volumes }
   set volumes(v: { master: number; music: number; engine: number; effects: number }) {
     this._volumes = { ...v }
     this.applyGains()
+    if (this.started && !this.musicPaused && !this.isSilenced() && !document.hidden && this.bgm?.paused && this.activeFile) {
+      void this.bgm.play().then(() => this.emitMusic()).catch(() => {})
+    }
     this.emitMusic()
   }
 
   private ensureStarted() {
     if (this.started) return
     this.started = true
+    // Start BGM synchronously inside the user gesture before any async awaits so mobile browsers allow playback.
+    this.syncMusic()
+    this.emitMusic()
     this.start().catch(e => console.warn('No sound:', e))
   }
 
@@ -86,9 +99,9 @@ export class Sound {
     if (this.bgm) return this.bgm
     const a = new Audio()
     a.preload = 'auto'
-    a.crossOrigin = 'anonymous'
+    a.setAttribute('playsinline', '')
     a.addEventListener('ended', () => {
-      if (this.deck?.onEnded()) this.syncMusic(false)
+      if (this.deck?.onEnded()) this.syncMusic()
     })
     a.addEventListener('play', () => this.emitMusic())
     a.addEventListener('playing', () => this.emitMusic())
@@ -102,16 +115,7 @@ export class Sound {
     void c.resume()
     this.master = new GainNode(c, { gain: this.muted ? 0 : this._volumes.master })
     this.master.connect(c.destination)
-    this.musicGain = new GainNode(c, { gain: 0 })
-    this.musicGain.connect(this.master)
-
-    const a = this.ensureAudioElement()
-    if (!this.bgmConnected) {
-      c.createMediaElementSource(a).connect(this.musicGain)
-      this.bgmConnected = true
-    }
-    this.syncMusic(false)
-    this.emitMusic()
+    this.applyBgmVolume()
 
     const load = async (name: string) => c.decodeAudioData(await bytes(`sounds/${name}.wav`))
     await Promise.all([
@@ -123,7 +127,7 @@ export class Sound {
   /** Supplies the catalog loaded from assets/data/music.json. */
   setMusicCatalog(catalog: MusicCatalog) {
     this.deck = new MusicDeck(catalog)
-    this.syncMusic(false)
+    this.syncMusic()
     this.emitMusic()
   }
 
@@ -138,7 +142,7 @@ export class Sound {
   musicSnapshot(): MusicSnapshot {
     const mode = this.deck?.mode ?? 'menu'
     const track = this.deck?.current ?? null
-    const silenced = this.muted || this._volumes.master <= 0.001 || this._volumes.music <= 0.001
+    const silenced = this.isSilenced()
     const locked = !this.started
     const playing = Boolean(track && this.started && !this.musicPaused && !silenced && !document.hidden && this.bgm && !this.bgm.paused)
     return {
@@ -158,7 +162,7 @@ export class Sound {
   setMusicMode(mode: MusicMode, opts: { fresh?: boolean; duck?: boolean } = {}) {
     this.musicDucked = Boolean(opts.duck)
     const changed = this.deck?.setMode(mode, { fresh: opts.fresh }) ?? false
-    if (changed) this.syncMusic(true)
+    if (changed) this.syncMusic()
     else this.applyGains()
     this.emitMusic()
   }
@@ -172,24 +176,28 @@ export class Sound {
   nextTrack() {
     this.ensureStarted()
     if (!this.deck?.next()) return
+    this.muted = false
     this.musicPaused = false
-    this.syncMusic(false)
+    this.syncMusic()
     this.emitMusic()
   }
 
   prevTrack() {
     this.ensureStarted()
     if (!this.deck?.prev()) return
+    this.muted = false
     this.musicPaused = false
-    this.syncMusic(false)
+    this.syncMusic()
     this.emitMusic()
   }
 
   selectTrack(id: string) {
     this.ensureStarted()
-    if (!this.deck?.selectTrack(id)) return
+    const changed = this.deck?.selectTrack(id) ?? false
+    this.muted = false
     this.musicPaused = false
-    this.syncMusic(false)
+    if (changed || !this.activeFile) this.syncMusic()
+    else this.resumeBgm()
     this.emitMusic()
   }
 
@@ -199,83 +207,82 @@ export class Sound {
     if (!wasStarted || this.unlockedByMusicToggle) {
       this.unlockedByMusicToggle = false
       this.musicPaused = false
-      if (this.muted) { this.muted = false; this.applyGains() }
+      if (this.muted) this.muted = false
+      this.applyGains()
+      this.resumeBgm()
       this.emitMusic()
       return
     }
     if (this.muted && !this.musicPaused) {
       this.muted = false
       this.applyGains()
+      this.resumeBgm()
       this.emitMusic()
       return
     }
     this.musicPaused = !this.musicPaused
     if (this.musicPaused) {
       this.bgm?.pause()
-    } else if (this.bgm) {
-      if (!this.activeFile) this.syncMusic(false)
-      else {
-        void this.context?.resume()
-        this.applyGains()
-        void this.bgm.play().then(() => this.emitMusic()).catch(() => this.emitMusic())
-      }
+    } else {
+      this.resumeBgm()
     }
     this.emitMusic()
   }
 
+  private resumeBgm() {
+    if (!this.activeFile) {
+      this.syncMusic()
+      return
+    }
+    const a = this.ensureAudioElement()
+    this.applyBgmVolume()
+    void this.context?.resume()
+    if (a.paused && !this.musicPaused && !document.hidden) {
+      void a.play().then(() => this.emitMusic()).catch(() => this.emitMusic())
+    }
+  }
+
   private targetMusicGain(): number {
-    if (this.musicPaused) return 0
+    if (this.musicPaused || this.isSilenced()) return 0
     const mode = this.deck?.mode ?? 'menu'
     const base = this.musicDucked ? MUSIC_GAIN_DUCK : mode === 'menu' ? MUSIC_GAIN_MENU : MUSIC_GAIN_TRACK
-    return base * this._volumes.music
+    return clamp(base * this._volumes.music * this._volumes.master, 0, 1)
+  }
+
+  private applyBgmVolume() {
+    if (!this.bgm) return
+    const silenced = this.isSilenced()
+    this.bgm.muted = silenced
+    this.bgm.volume = silenced ? 0 : this.targetMusicGain()
   }
 
   private applyGains() {
+    this.applyBgmVolume()
     if (!this.context || !this.master) return
     const now = this.context.currentTime
     this.master.gain.setTargetAtTime(this.muted ? 0 : this._volumes.master, now, 0.025)
-    if (this.musicGain) this.musicGain.gain.setTargetAtTime(this.targetMusicGain(), now, 0.09)
   }
 
-  private syncMusic(softFade: boolean) {
+  private syncMusic() {
     const track = this.deck?.current ?? null
     if (!track || !this.started) return
     const a = this.ensureAudioElement()
-    const token = ++this.switchToken
     const sameFile = this.activeFile === track.file
     a.loop = this.deck?.mode === 'menu'
 
-    const startTrack = () => {
-      if (token !== this.switchToken) return
-      if (!sameFile) {
-        this.activeFile = track.file
-        a.src = url(track.file)
-        a.currentTime = 0
-      }
-      if (this.musicPaused || document.hidden) {
-        a.pause()
-        this.emitMusic()
-        return
-      }
-      if (this.context && this.musicGain) {
-        const now = this.context.currentTime
-        if (!sameFile) {
-          this.musicGain.gain.cancelScheduledValues(now)
-          this.musicGain.gain.setValueAtTime(0.0001, now)
-        }
-        this.musicGain.gain.setTargetAtTime(this.targetMusicGain(), now, 0.14)
-      }
-      void this.context?.resume()
-      void a.play().then(() => this.emitMusic()).catch(() => this.emitMusic())
+    if (!sameFile) {
+      this.activeFile = track.file
+      a.src = url(track.file)
+      a.currentTime = 0
     }
-
-    if (softFade && !sameFile && this.activeFile && this.context && this.musicGain && !a.paused) {
-      const now = this.context.currentTime
-      this.musicGain.gain.setTargetAtTime(0, now, 0.045)
-      setTimeout(startTrack, 130)
-    } else {
-      startTrack()
+    this.applyBgmVolume()
+    if (this.musicPaused || document.hidden) {
+      a.pause()
+      this.emitMusic()
+      return
     }
+    void this.context?.resume()
+    void a.play().then(() => this.emitMusic()).catch(() => this.emitMusic())
   }
 
   private emitMusic() {

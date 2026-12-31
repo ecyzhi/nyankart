@@ -42,7 +42,6 @@
           <img class="boost-img" src="./ui/hud-boost-track.png" alt="" draggable="false" />
           <img id="boost-fill-img" class="boost-img boost-fill-img" src="./ui/hud-boost-fill.png" alt="" draggable="false" />
         </div>
-        <small id="boost-text">Drift to charge a boost</small>
       </div>
     </div>
 
@@ -84,7 +83,7 @@
       </div>
       <div class="ed-sliders">
         <label><span>Size</span><input data-ed="size" type="range" min="65" max="150" step="5" /><output data-ed="size-out">100%</output></label>
-        <label><span>Opacity</span><input data-ed="opacity" type="range" min="25" max="100" step="5" /><output data-ed="opacity-out">85%</output></label>
+        <label><span>Opacity</span><input data-ed="opacity" type="range" min="25" max="100" step="5" /><output data-ed="opacity-out">60%</output></label>
       </div>
       <div class="ed-actions">
         <button type="button" data-ed="flip" aria-pressed="false">Flip</button>
@@ -218,23 +217,29 @@
           <p id="pause-note" hidden>Online race keeps running while this menu is open.</p>
         </div>
         <div id="pause-music" class="pause-music" hidden>
-          <span class="music-eq" aria-hidden="true"><i></i><i></i><i></i></span>
-          <div class="pause-music-text">
-            <small id="pause-music-meta">Track music</small>
-            <strong id="pause-music-title"></strong>
+          <div class="pause-music-top">
+            <button type="button" id="pause-music-info" class="pause-music-info" aria-haspopup="listbox" aria-expanded="false" title="Choose song">
+              <span class="music-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+              <div class="pause-music-text">
+                <small id="pause-music-meta">Track music</small>
+                <strong id="pause-music-title"></strong>
+              </div>
+              <svg class="pause-music-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="music-btns">
+              <button type="button" class="music-btn" data-music-prev aria-label="Previous song" title="Previous song">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="music-btn" data-music-toggle aria-label="Pause music" title="Play or pause music">
+                <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>
+                <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="music-btn" data-music-next aria-label="Next song" title="Next song">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" fill="currentColor"/></svg>
+              </button>
+            </div>
           </div>
-          <div class="music-btns">
-            <button type="button" class="music-btn" data-music-prev aria-label="Previous song" title="Previous song">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" fill="currentColor"/></svg>
-            </button>
-            <button type="button" class="music-btn" data-music-toggle aria-label="Pause music" title="Play or pause music">
-              <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>
-              <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
-            </button>
-            <button type="button" class="music-btn" data-music-next aria-label="Next song" title="Next song">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" fill="currentColor"/></svg>
-            </button>
-          </div>
+          <div id="pause-music-list" class="pause-music-list" role="listbox" aria-label="Choose racing song" hidden></div>
         </div>
         <div class="pause-grid">
           <button type="button" id="resume" class="main">Keep driving</button>
@@ -301,7 +306,7 @@
               <label class="ctrl-range">
                 <span>Button opacity</span>
                 <input id="ctrl-opacity" type="range" min="25" max="100" step="5" />
-                <output id="ctrl-opacity-out">85%</output>
+                <output id="ctrl-opacity-out">60%</output>
               </label>
             </div>
             <div class="ctrl-toggles">
@@ -335,6 +340,7 @@
             <h3>Controls</h3>
             <div class="settings-group">
               <label>Touch HUD <select name="touchMode"><option value="auto">Auto (touch)</option><option value="on">Always on</option><option value="off">Off</option></select></label>
+              <label>Button opacity <input name="touchOpacity" type="range" min="25" max="100" step="5" /><output></output></label>
               <label>Key hints <input name="hints" type="checkbox" /></label>
               <div class="settings-action"><button type="button" id="settings-controls">Control scheme &amp; layout…</button></div>
               <div class="key-guide" aria-label="Keyboard controls">
