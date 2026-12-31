@@ -611,3 +611,103 @@ test('room autoReset toggle propagates to guests and disables off-track auto-res
   assert.ok(Math.hypot(gRacer.kart.x - gRacer.respawn.x, gRacer.kart.z - gRacer.respawn.z) < 0.2)
   host.close()
 })
+
+test('guest does not double-simulate or snap during heavy jitter and packet loss', () => {
+  const net = new LoopbackNetwork('JITT01', 909)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living', maxPlayers: 2, bots: 'none' })
+  const guest = new RaceGuest(
+    net.connect('g1', { latencyMs: 55, jitterMs: 35, lossRate: 0.15 }),
+    'Friend', 'ginger', 'tok-jitt',
+    { onLoad: id => guest.notifyLoaded(id, course) },
+  )
+
+  let nowMs = 0
+  const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(200)
+  guest.setReady(true)
+  advance(200)
+  host.beginLoad(42)
+  host.setHostCourse(course)
+  advance(350)
+
+  const live = host.currentRace!
+  live.countdown = 0
+  const drive: KartInput = { gas: 1, steer: 0, drift: false }
+  // Warm up initial snapshot so first-packet snap is behind us.
+  for (let t = 0; t < 20; t++) {
+    host.stepTick(IDLE)
+    guest.frame(STEP, drive, nowMs)
+    advance(STEP * 1000)
+  }
+  guest.cameraSnapPending = false
+
+  let prevSelf: { x: number; z: number } | null = null
+  let maxStepJump = 0
+  let falseSnaps = 0
+  for (let t = 0; t < 4 * 60; t++) {
+    host.stepTick(IDLE)
+    const poses = guest.frame(STEP, drive, nowMs)
+    advance(STEP * 1000)
+    if (guest.cameraSnapPending) { falseSnaps++; guest.cameraSnapPending = false }
+    const self = poses[guest.myIndex]
+    if (prevSelf) maxStepJump = Math.max(maxStepJump, Math.hypot(self.x - prevSelf.x, self.z - prevSelf.z))
+    prevSelf = { x: self.x, z: self.z }
+  }
+
+  assert.equal(falseSnaps, 0, `no false camera snaps during jittery driving (got ${falseSnaps})`)
+  assert.ok(maxStepJump < 1.0, `rendered kart stayed smooth per tick under 15% loss + 35 ms jitter (max step ${maxStepJump.toFixed(2)} m)`)
+  host.close()
+})
+
+test('guest finishing first hands off smoothly to post-finish bot without snapping backward', () => {
+  const net = new LoopbackNetwork('FIN01', 910)
+  const host = new RaceHost(net.host, cats, 'Host', 'grey', { trackId: 'living', maxPlayers: 2, bots: 'none' })
+  const guest = new RaceGuest(
+    net.connect('g1', { latencyMs: 60, jitterMs: 20, lossRate: 0.08 }),
+    'Friend', 'ragdoll', 'tok-fin',
+    { onLoad: id => guest.notifyLoaded(id, course) },
+  )
+
+  let nowMs = 0
+  const advance = (ms: number) => { nowMs += ms; net.flush(nowMs) }
+  advance(200)
+  guest.setReady(true)
+  advance(200)
+  host.beginLoad(55)
+  host.setHostCourse(course)
+  advance(350)
+
+  const live = host.currentRace!
+  live.countdown = 0
+  const drive: KartInput = { gas: 1, steer: 0, drift: false }
+  for (let t = 0; t < 120; t++) {
+    host.stepTick(IDLE)
+    guest.frame(STEP, drive, nowMs)
+    advance(STEP * 1000)
+  }
+
+  // Mark the guest as finished while the host is still racing (enters DNF window with post-finish bot).
+  const gRacer = live.racers[guest.myIndex]
+  gRacer.finished = true
+  gRacer.bot = true
+  gRacer.finishTime = 80
+  gRacer.place = 1
+  guest.cameraSnapPending = false
+
+  let prevSelf: { x: number; z: number } | null = null
+  let maxStepJump = 0
+  let falseSnaps = 0
+  for (let t = 0; t < 3 * 60; t++) {
+    host.stepTick(IDLE)
+    const poses = guest.frame(STEP, drive, nowMs)
+    advance(STEP * 1000)
+    if (guest.cameraSnapPending) { falseSnaps++; guest.cameraSnapPending = false }
+    const self = poses[guest.myIndex]
+    if (prevSelf) maxStepJump = Math.max(maxStepJump, Math.hypot(self.x - prevSelf.x, self.z - prevSelf.z))
+    prevSelf = { x: self.x, z: self.z }
+  }
+
+  assert.equal(falseSnaps, 0, `no camera snaps after crossing finish line (got ${falseSnaps})`)
+  assert.ok(maxStepJump < 1.0, `post-finish transition stayed smooth without backward snap (max step ${maxStepJump.toFixed(2)} m)`)
+  host.close()
+})

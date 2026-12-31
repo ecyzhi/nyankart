@@ -34,10 +34,10 @@ interface TimedSnap {
 
 /** Lead the host by 3 ticks (50 ms) beyond full-RTT so inputs land in the jitter buffer before the tick runs. */
 const LEAD_TICKS = 3
-/** Delay remote karts by 35 ms (~2.1 snapshots at 60 Hz) to stay smooth while keeping opponents close in time. */
-const INTERP_DELAY = 0.035
+/** Delay remote karts by 75 ms (~4.5 ticks at 60 Hz) so mobile Wi-Fi/WebRTC jitter doesn't trigger dead-reckoning snaps. */
+const INTERP_DELAY = 0.075
 /** Cap dead reckoning during packet stalls so a lagging kart never flies through walls. */
-const MAX_EXTRAP = 0.2
+const MAX_EXTRAP = 0.15
 /** Cap forward projection of remote karts used for local bump prediction (250 ms). */
 const MAX_REMOTE_PREDICT_TICKS = 15
 const TELEPORT_SNAP = 2.0
@@ -51,8 +51,10 @@ function snapToKart(r: RacerSnap): KartState {
   }
 }
 
-function interpolateSnap(a: RacerSnap, b: RacerSnap, t: number): KartState {
-  if (Math.hypot(b.x - a.x, b.z - a.z) > 2.5) return snapToKart(b)
+function interpolateSnap(a: RacerSnap, b: RacerSnap, t: number, spanSec: number): KartState {
+  // Scale the teleport cutoff by elapsed snapshot time so normal driving across dropped packets still interpolates.
+  const maxTravel = Math.max(2.5, spanSec * 40 + 1.5)
+  if (Math.hypot(b.x - a.x, b.z - a.z) > maxTravel) return snapToKart(b)
   return {
     x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t),
     heading: a.heading + wrapAngle(b.heading - a.heading) * t,
@@ -80,7 +82,8 @@ function stepRemoteKart(k: KartState, tuning: KartTuning) {
 function deadReckon(r: RacerSnap, dt: number): KartState {
   const step = clamp(dt, 0, MAX_EXTRAP)
   const heading = r.heading + r.turnRate * DEG * step
-  const f = forward(r.heading), s = right(r.heading)
+  const midHeading = r.heading + r.turnRate * DEG * step * 0.5
+  const f = forward(midHeading), s = right(midHeading)
   const x = r.x + (f.x * r.speed + s.x * r.slide) * step
   const z = r.z + (f.z * r.speed + s.z * r.slide) * step
   return {
@@ -123,6 +126,7 @@ export class RaceGuest {
   private prevOwner!: KartState
   private ownerFinished = false
   private ownerBot = false
+  private lastRenderedSelf: KartState | null = null
   private pending: PendingInput[] = []
   private recent: KartInput[] = []
   private errX = 0; private errY = 0; private errZ = 0; private errH = 0
@@ -188,6 +192,7 @@ export class RaceGuest {
     this.remoteRenderTime = -1
     this.ownerFinished = false
     this.ownerBot = false
+    this.lastRenderedSelf = null
     this.countdown = 3
     this.dnfSeconds = 0
     this.sendCtrl({ type: 'loaded', raceId })
@@ -268,9 +273,11 @@ export class RaceGuest {
   private handleSnapshot(pkt: SnapshotPacket) {
     if (pkt.serverTick <= this.lastServerTick) return
     const first = this.lastServerTick < 0
+    const prevServerTick = this.lastServerTick
+    const prevRemoteSelf = this.ownerFinished || this.ownerBot
+    const prevMeSnap = this.latestRacers[pkt.myIndex]
     this.lastServerTick = pkt.serverTick
     this.myIndex = pkt.myIndex
-    this.countdown = pkt.countdownTicks * STEP
     this.dnfSeconds = pkt.dnfTicks > 0 ? Math.ceil(pkt.dnfTicks * STEP) : 0
     this.latestRacers = pkt.racers
 
@@ -282,7 +289,7 @@ export class RaceGuest {
 
     const snapTime = pkt.serverTick * STEP
     this.history.push({ time: snapTime, racers: pkt.racers })
-    if (this.history.length > 24) this.history.shift()
+    if (this.history.length > 32) this.history.shift()
 
     // Keep client clock ahead of the server by one full RTT + jitter margin so inputs land before their tick runs.
     if (this.active) {
@@ -290,28 +297,68 @@ export class RaceGuest {
       this.paceClock(pkt.serverTick + lead)
     }
 
+    // Track countdown against predictedTick so stale in-flight countdownTicks don't snap the kart back at Go!.
+    const goTick = pkt.serverTick + pkt.countdownTicks
+    this.countdown = Math.max(0, (goTick - this.predictedTick) * STEP)
+
     if (!this.course || !this.owner) return
 
-    // Server reconciliation: snap to authoritative state at lastAckTick, replay unacknowledged inputs,
-    // and move any visual residual into the decaying smoothing offset rather than blending physics.
     const oldSimX = this.owner.x, oldSimY = this.owner.y, oldSimZ = this.owner.z
+    const oldSimH = this.owner.heading
     const oldVisX = oldSimX + this.errX, oldVisY = oldSimY + this.errY, oldVisZ = oldSimZ + this.errZ
-    const oldVisH = this.owner.heading + this.errH
+    const oldVisH = oldSimH + this.errH
 
-    this.pending = this.pending.filter(p => p.tick > pkt.lastAckTick)
+    const nowRemoteSelf = this.ownerFinished || this.ownerBot
+    if (nowRemoteSelf) {
+      this.pending = []
+      this.owner = { ...pkt.owner }
+      this.prevOwner = { ...pkt.owner }
+      this.predictedOthers = pkt.racers.map(snapToKart)
+      this.remotePredTicks = 0
+      if (first) {
+        this.errX = this.errY = this.errZ = this.errH = 0
+        this.cameraSnapPending = true
+      } else if (!prevRemoteSelf && meSnap) {
+        // Transfer the prediction-lead offset into the decaying visual error so crossing the finish line never jumps backward.
+        const rem = this.sampleRemote(this.myIndex, meSnap)
+        const from = this.lastRenderedSelf ?? { x: oldVisX, y: oldVisY, z: oldVisZ, heading: oldVisH }
+        const jump = Math.hypot(from.x - rem.x, from.z - rem.z)
+        if (jump <= 6.0) {
+          this.errX = from.x - rem.x
+          this.errY = from.y - rem.y
+          this.errZ = from.z - rem.z
+          this.errH = wrapAngle(from.heading - rem.heading)
+        } else {
+          this.errX = this.errY = this.errZ = this.errH = 0
+          this.cameraSnapPending = true
+        }
+      } else if (prevMeSnap && meSnap) {
+        const spanSec = Math.max(STEP, (pkt.serverTick - prevServerTick) * STEP)
+        const maxTravel = Math.max(TELEPORT_SNAP, spanSec * 40 + 1.5)
+        if (Math.hypot(meSnap.x - prevMeSnap.x, meSnap.z - prevMeSnap.z) > maxTravel) {
+          this.errX = this.errY = this.errZ = this.errH = 0
+          this.cameraSnapPending = true
+        }
+      }
+      return
+    }
+
+    // Server reconciliation: pkt.owner is the authoritative state at the start of pkt.serverTick.
+    // Drop everything below pkt.serverTick (even if the host had to repeat lastInput on starvation) so ticks are never simulated twice.
+    const simCutoff = Math.max(pkt.serverTick, pkt.lastAckTick + 1)
+    this.pending = this.pending.filter(p => p.tick >= simCutoff)
     const reconciled: KartState = { ...pkt.owner }
     const others = pkt.racers.map(snapToKart)
     let predTicks = 0
-    if (pkt.countdownTicks === 0 && !this.ownerFinished && !this.ownerBot) {
-      for (const p of this.pending) {
-        if (predTicks < MAX_REMOTE_PREDICT_TICKS) {
-          for (let j = 0; j < others.length; j++) if (j !== this.myIndex) stepRemoteKart(others[j], this.course.tuning)
-          predTicks++
-        }
-        stepKart(reconciled, p.input, this.course.tuning, this.course.world, 1)
-        for (let j = 0; j < others.length; j++) {
-          if (j !== this.myIndex) bumpPair(reconciled, others[j], this.course.tuning, this.course.world, true)
-        }
+    for (const p of this.pending) {
+      if (p.tick < goTick) continue
+      if (predTicks < MAX_REMOTE_PREDICT_TICKS) {
+        for (let j = 0; j < others.length; j++) if (j !== this.myIndex) stepRemoteKart(others[j], this.course.tuning)
+        predTicks++
+      }
+      stepKart(reconciled, p.input, this.course.tuning, this.course.world, 1)
+      for (let j = 0; j < others.length; j++) {
+        if (j !== this.myIndex) bumpPair(reconciled, others[j], this.course.tuning, this.course.world, true)
       }
     }
     this.predictedOthers = others
@@ -334,16 +381,17 @@ export class RaceGuest {
         x: this.prevOwner.x + (reconciled.x - oldSimX),
         y: this.prevOwner.y + (reconciled.y - oldSimY),
         z: this.prevOwner.z + (reconciled.z - oldSimZ),
+        heading: this.prevOwner.heading + wrapAngle(reconciled.heading - oldSimH),
       }
-      if (dist > 0.005 || Math.abs(dh) > 0.005) {
-        this.reconciliations++
-        // When a host-confirmed bump just landed, keep smoothing minimal so the knock feels crisp rather than mushy.
-        const keep = this.bumpPunchTime > 0 ? 0.2 : 1
-        this.errX = clamp(dx * keep, -1.8, 1.8)
-        this.errY = clamp(dy * keep, -1.0, 1.0)
-        this.errZ = clamp(dz * keep, -1.8, 1.8)
-        this.errH = clamp(dh * keep, -1.0, 1.0)
-      }
+      const simJump = Math.hypot(reconciled.x - oldSimX, reconciled.z - oldSimZ)
+      const simTurn = Math.abs(wrapAngle(reconciled.heading - oldSimH))
+      if (simJump > 0.005 || simTurn > 0.005) this.reconciliations++
+      // Always update the visual residual so old error is never double-counted when reconciled catches up to oldVis.
+      const keep = this.bumpPunchTime > 0 ? 0.2 : 1
+      this.errX = clamp(dx * keep, -1.8, 1.8)
+      this.errY = clamp(dy * keep, -1.0, 1.0)
+      this.errZ = clamp(dz * keep, -1.8, 1.8)
+      this.errH = clamp(dh * keep, -1.0, 1.0)
     }
   }
 
@@ -373,12 +421,12 @@ export class RaceGuest {
         const tickInput = sanitizeInput({ gas: input.gas, steer: input.steer, drift: input.drift, reset: resetPending })
         resetPending = false
         this.prevOwner = { ...this.owner }
-        this.pending.push({ tick: this.predictedTick, input: tickInput })
-        if (this.pending.length > 120) this.pending.shift()
         this.recent.push(tickInput)
         if (this.recent.length > REDUNDANT_INPUTS) this.recent.shift()
         this.transport.send('sim', encodeInputs(this.predictedTick, this.recent))
         if (this.countdown <= 0 && !this.ownerFinished && !this.ownerBot) {
+          this.pending.push({ tick: this.predictedTick, input: tickInput })
+          if (this.pending.length > 120) this.pending.shift()
           if (this.remotePredTicks < MAX_REMOTE_PREDICT_TICKS) {
             for (let j = 0; j < this.predictedOthers.length; j++) {
               if (j !== this.myIndex) stepRemoteKart(this.predictedOthers[j], this.course.tuning)
@@ -399,7 +447,7 @@ export class RaceGuest {
 
     // Decay prediction smoothing offset visually without touching simulation physics (faster right after a bump).
     this.bumpPunchTime = Math.max(0, this.bumpPunchTime - dt)
-    const decay = this.bumpPunchTime > 0 ? 28 : 14
+    const decay = this.bumpPunchTime > 0 ? 28 : (this.ownerFinished || this.ownerBot) ? 8 : 14
     this.errX = approach(this.errX, 0, dt, decay)
     this.errY = approach(this.errY, 0, dt, decay)
     this.errZ = approach(this.errZ, 0, dt, decay)
@@ -419,16 +467,30 @@ export class RaceGuest {
 
     const alpha = clamp(this.clock / STEP, 0, 1)
     return this.latestRacers.map((snap, i) => {
-      if (i === this.myIndex && this.owner && !this.ownerFinished && !this.ownerBot) {
-        return {
-          ...this.owner,
-          x: lerp(this.prevOwner.x, this.owner.x, alpha) + this.errX,
-          y: lerp(this.prevOwner.y, this.owner.y, alpha) + this.errY,
-          z: lerp(this.prevOwner.z, this.owner.z, alpha) + this.errZ,
-          heading: this.prevOwner.heading + wrapAngle(this.owner.heading - this.prevOwner.heading) * alpha + this.errH,
-          groundPitch: lerp(this.prevOwner.groundPitch, this.owner.groundPitch, alpha),
-          groundRoll: lerp(this.prevOwner.groundRoll, this.owner.groundRoll, alpha),
+      if (i === this.myIndex) {
+        if (this.owner && !this.ownerFinished && !this.ownerBot) {
+          const out: KartState = {
+            ...this.owner,
+            x: lerp(this.prevOwner.x, this.owner.x, alpha) + this.errX,
+            y: lerp(this.prevOwner.y, this.owner.y, alpha) + this.errY,
+            z: lerp(this.prevOwner.z, this.owner.z, alpha) + this.errZ,
+            heading: this.prevOwner.heading + wrapAngle(this.owner.heading - this.prevOwner.heading) * alpha + this.errH,
+            groundPitch: lerp(this.prevOwner.groundPitch, this.owner.groundPitch, alpha),
+            groundRoll: lerp(this.prevOwner.groundRoll, this.owner.groundRoll, alpha),
+          }
+          this.lastRenderedSelf = out
+          return out
         }
+        const rem = this.sampleRemote(i, snap)
+        const out: KartState = {
+          ...rem,
+          x: rem.x + this.errX,
+          y: rem.y + this.errY,
+          z: rem.z + this.errZ,
+          heading: rem.heading + this.errH,
+        }
+        this.lastRenderedSelf = out
+        return out
       }
       return this.sampleRemote(i, snap)
     })
@@ -444,7 +506,7 @@ export class RaceGuest {
       const a = this.history[k], b = this.history[k + 1]
       if (t >= a.time && t <= b.time) {
         const span = Math.max(1e-6, b.time - a.time)
-        return interpolateSnap(a.racers[index] ?? fallback, b.racers[index] ?? fallback, clamp((t - a.time) / span, 0, 1))
+        return interpolateSnap(a.racers[index] ?? fallback, b.racers[index] ?? fallback, clamp((t - a.time) / span, 0, 1), span)
       }
     }
     return snapToKart(fallback)

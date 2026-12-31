@@ -22,7 +22,7 @@ import type { HostTransport } from './net/transport.ts'
 import { buildCourse } from './sim/course.ts'
 import { readParts } from './sim/glb.ts'
 import { createKart, STEP } from './sim/kart.ts'
-import { clamp, lerp } from './sim/math.ts'
+import { clamp, lerp, wrapAngle } from './sim/math.ts'
 import { type Course, createRace, type Entry, type Race, type RaceEvent } from './sim/race.ts'
 import { gridPlace, startPlace } from './sim/track.ts'
 import type { KartInput, KartState, KartTuning, TrackPlan } from './sim/types.ts'
@@ -199,9 +199,9 @@ async function main() {
   let lastTouchEnd = 0
   document.addEventListener('touchend', e => {
     const target = e.target as Element | null
-    if (isEditable(target) || target?.closest('select, input, button:not(.touch-btn)')) return
+    if (isEditable(target) || target?.closest('select, input, label, button:not(.touch-btn)')) return
     const now = performance.now()
-    if (now - lastTouchEnd <= 320) e.preventDefault()
+    if (e.cancelable && now - lastTouchEnd <= 320) e.preventDefault()
     lastTouchEnd = now
   }, { passive: false })
 
@@ -1034,7 +1034,8 @@ async function main() {
 
   /** The race runs in fixed steps; the picture shows the moment between the last two. */
   const between = (a: KartState, b: KartState, t: number): KartState => ({
-    ...b, x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t), heading: lerp(a.heading, b.heading, t),
+    ...b, x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t),
+    heading: a.heading + wrapAngle(b.heading - a.heading) * t,
     groundPitch: lerp(a.groundPitch, b.groundPitch, t), groundRoll: lerp(a.groundRoll, b.groundRoll, t),
   })
 
@@ -1094,36 +1095,34 @@ async function main() {
     }
 
     if (session?.role === 'host' && session.host.lobby.phase === 'racing' && session.host.currentRace) {
-      const hs = session
-      const pausedSolo = hs.soloRace && (ui.screen === 'pause' || blocked)
-      if (pressed.reset && ui.screen === 'drive' && !blocked && (hs.host.currentRace?.countdown ?? 1) <= 0) hs.pendingReset = true
+      if (pressed.reset && ui.screen === 'drive' && !blocked && (session.host.currentRace?.countdown ?? 1) <= 0) session.pendingReset = true
       stepHost()
-      const live = hs.host.currentRace
-      if (live && hs.host.lobby.phase === 'racing') {
-        if (ui.screen === 'drive' && !pausedSolo) { driveTime += dt; noteTime -= dt }
-        const alpha = clamp(hs.clock / STEP, 0, 1), myIndex = hs.host.myIndex
-        const shown = live.racers.map((r, i) => between(hs.before[i] ?? r.kart, r.kart, alpha))
-        const me = live.racers[myIndex]
-        statsMe = me
-        lastMeKart = shown[myIndex]
-        hs.holdPose = { kart: { ...shown[myIndex], speed: 0, slide: 0, boostTime: 0 }, place: me.place, lap: me.lap }
-        if (!pausedSolo) {
-          live.racers.forEach((r, i) => {
-            const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
-            view.showFur(furLevel(i === myIndex, view))
-            shadeKart(view, shown[i])
-            if (lit && i === myIndex) sound.play('race_boost')
-          })
-          chase.update(shown[myIndex], pressed.look, dt)
-        }
-        gates.update(live.countdown <= 0 && !me.finished ? me.nextGate : null, now, dt)
-        chase.camera.updateMatrixWorld()
-        sound.update(live.racers.map((r, i) => ({ kart: r.kart, gas: Math.abs(hs.lastInputs[i]?.gas ?? 0) })), tuning.topSpeed, chase.camera, pausedSolo, myIndex)
-        const dnfNote = hs.host.dnfSecondsLeft > 0 ? `Finish in ${hs.host.dnfSecondsLeft}s` : ''
-        ui.hud(raceToHud(live, myIndex, shown[myIndex], !hs.soloRace), tuning, records, noteTime > 0 ? note : dnfNote, driveTime, touchActive)
-      } else {
-        holdOnline(hs.holdPose)
+    }
+
+    if (session?.role === 'host' && session.host.lobby.phase === 'racing' && session.host.currentRace) {
+      const hs = session, live = hs.host.currentRace!
+      const pausedSolo = hs.soloRace && (ui.screen === 'pause' || blocked)
+      if (ui.screen === 'drive' && !pausedSolo) { driveTime += dt; noteTime -= dt }
+      const alpha = clamp(hs.clock / STEP, 0, 1), myIndex = hs.host.myIndex
+      const shown = live.racers.map((r, i) => between(hs.before[i] ?? r.kart, r.kart, alpha))
+      const me = live.racers[myIndex]
+      statsMe = me
+      lastMeKart = shown[myIndex]
+      hs.holdPose = { kart: { ...shown[myIndex], speed: 0, slide: 0, boostTime: 0 }, place: me.place, lap: me.lap }
+      if (!pausedSolo) {
+        live.racers.forEach((r, i) => {
+          const view = views.get(r.cat)!, { lit } = view.update(shown[i], now, dt)
+          view.showFur(furLevel(i === myIndex, view))
+          shadeKart(view, shown[i])
+          if (lit && i === myIndex) sound.play('race_boost')
+        })
+        chase.update(shown[myIndex], pressed.look, dt)
       }
+      gates.update(live.countdown <= 0 && !me.finished ? me.nextGate : null, now, dt)
+      chase.camera.updateMatrixWorld()
+      sound.update(live.racers.map((r, i) => ({ kart: r.kart, gas: Math.abs(hs.lastInputs[i]?.gas ?? 0) })), tuning.topSpeed, chase.camera, pausedSolo, myIndex)
+      const dnfNote = hs.host.dnfSecondsLeft > 0 ? `Finish in ${hs.host.dnfSecondsLeft}s` : ''
+      ui.hud(raceToHud(live, myIndex, shown[myIndex], !hs.soloRace), tuning, records, noteTime > 0 ? note : dnfNote, driveTime, touchActive)
     } else if (session?.role === 'host' && session.soloRace && session.host.lobby.phase === 'results' && session.host.currentRace) {
       // Solo finish: keep bots crossing the line and the player cat cruising in the background while results are up.
       const hs = session, live = hs.host.currentRace!

@@ -785,12 +785,11 @@ body.touch-on #note { top: max(68px, 17dvh); }
    ========================================================================== */
 .list { display: grid; gap: 12px; }
 .side {
-  position: fixed; inset: 0; z-index: 10; touch-action: manipulation;
+  position: fixed; inset: 0; z-index: 10; touch-action: pan-y;
   padding: max(22px, var(--safe-top), 4.5dvh) max(18px, var(--safe-right), 4vw) max(18px, var(--safe-bottom), 4dvh) max(18px, var(--safe-left), 4.5vw);
-  overflow: auto; -webkit-overflow-scrolling: touch; pointer-events: none;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   background: linear-gradient(90deg, rgb(63 36 18 / 0.36) 0%, rgb(63 36 18 / 0.14) 36%, transparent 66%);
 }
-.side > * { pointer-events: auto; }
 .side h2 { font-size: clamp(20px, 3vw, 26px); font-weight: 900; color: var(--ink); }
 
 #menu { display: flex; flex-direction: column; align-items: flex-start; }
@@ -1309,7 +1308,6 @@ dd, #standings span { font-weight: 800; color: var(--ink-deep); font-variant-num
   }
   .music-pill.in-menu .music-main { width: 204px; }
   .music-pill.in-menu .music-text strong { font-size: 11px; }
-  #lobby { display: flex; flex-direction: column; }
   #lobby .lobby-head { flex-direction: column; align-items: stretch; gap: 10px; padding-top: 38px; }
   .room-badge { align-self: flex-start; }
   #lobby .lobby-actions { justify-content: flex-start; }
@@ -1366,7 +1364,7 @@ dd, #standings span { font-weight: 800; color: var(--ink-deep); font-variant-num
   .pause-music-list { max-height: 120px; }
   .music-pill.in-menu { right: max(14px, var(--safe-right)); bottom: max(8px, var(--safe-bottom)); }
   .music-pill.in-menu.in-menu-top { top: max(10px, var(--safe-top)); bottom: auto; }
-  #lobby { padding-bottom: max(56px, calc(var(--safe-bottom) + 48px)); }
+  #lobby { padding-bottom: max(84px, calc(var(--safe-bottom) + 76px)); }
   .lobby-grid { gap: 10px 18px; }
   .lobby-col { gap: 7px; }
   .lobby-name input { min-height: 34px; font-size: 13px; }
