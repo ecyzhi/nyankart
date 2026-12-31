@@ -452,13 +452,13 @@ async function main() {
       return
     }
     closeSessionOnly()
-    const playerName = settings.playerName.trim().slice(0, 16) || cats.find(c => c.id === settings.cat)?.name || 'Host'
+    const playerName = settings.playerName.trim().slice(0, 30) || cats.find(c => c.id === settings.cat)?.name || 'Host'
     const transport = createRoomHostTransport()
     const ticker = new HostTicker()
     const host = new RaceHost(
       transport, cats, playerName, settings.cat,
       {
-        trackId: settings.track === 'random' ? 'random' : track.id,
+        trackId: options.has('track') ? track.id : 'random',
         maxPlayers: 6,
         bots: 'none',
         autoReset: true,
@@ -561,7 +561,7 @@ async function main() {
   async function connectGuestToRoom(code: string, fromInvite = false) {
     if (joining) return
     joining = true
-    const playerName = settings.playerName.trim().slice(0, 16) || cats.find(c => c.id === settings.cat)?.name || 'Guest'
+    const playerName = settings.playerName.trim().slice(0, 30) || cats.find(c => c.id === settings.cat)?.name || 'Guest'
     if (fromInvite) {
       el('busy').hidden = false
       el('busy').textContent = `Connecting to room ${code}…`
@@ -687,7 +687,7 @@ async function main() {
   function joinRoom(rawCode: string) {
     if (joining) return
     const code = cleanRoomCode(rawCode)
-    if (!code) { ui.setJoinStatus('Enter a 6-letter room code from your friend.'); return }
+    if (!code) { ui.setJoinStatus('Enter a 5-character room code from your friend.'); return }
     if (session?.role === 'host' && session.host.lobby.roomCode === code) {
       ui.setJoinStatus('That is already your current room.')
       return

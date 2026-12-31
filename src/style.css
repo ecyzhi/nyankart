@@ -172,7 +172,7 @@ button.ui-img-btn:focus-visible { outline: none; filter: drop-shadow(0 0 8px rgb
 
 /* Compact Illustrated Icon-Only Buttons (derived from btn-main-menu.png & btn-settings.png without text) */
 button.btn-icon-img {
-  height: 48px; width: auto; flex: none; margin-top: 2px;
+  height: 50px; width: auto; flex: none; margin-top: 0;
 }
 button.btn-icon-img .ui-btn-img { height: 100%; width: auto; }
 
@@ -816,16 +816,31 @@ body.touch-on #note { top: max(68px, 17dvh); }
   box-shadow: inset 0 -3px 0 var(--cream-bevel), 0 6px 18px rgb(63 36 18 / 0.35);
 }
 
+#join-status.toast {
+  position: fixed; z-index: 36; left: 50%; bottom: max(18px, calc(var(--safe-bottom) + 14px));
+  translate: -50% 0; max-width: min(420px, calc(100vw - 28px));
+  margin: 0; padding: 9px 18px; border-radius: 999px;
+  background: #ffe999; color: var(--ink-deep); border: 2.5px solid var(--ink);
+  font-size: 13.5px; font-weight: 800; text-align: center;
+  box-shadow: inset 0 -3px 0 #d59112, 0 6px 18px rgb(63 36 18 / 0.36);
+  pointer-events: none;
+  animation: toast-up 180ms ease-out;
+}
+@keyframes toast-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* ==========================================================================
    Unified Room Page (Sheet 2: Room Badge, Icon Actions, Slots, Cat Cards)
    ========================================================================== */
-.lobby-head { width: min(900px, 100%); align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.lobby-head { width: min(900px, 100%); align-items: flex-end; flex-wrap: wrap; gap: 8px 12px; }
 
 /* Illustrated Cat-Ear & Paw-Ear Room Badge (badge-room-blank.png) */
-.lobby-title-wrap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.lobby-title-wrap { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; min-width: 0; }
 button.room-badge {
   position: relative;
-  width: clamp(232px, 28vw, 290px); aspect-ratio: 642 / 177;
+  width: clamp(192px, 21vw, 212px); aspect-ratio: 642 / 177;
   padding: 0; margin-top: 0; flex: none;
 }
 .room-badge-bg {
@@ -834,23 +849,24 @@ button.room-badge {
   filter: drop-shadow(0 4px 8px rgb(63 36 18 / 0.25));
 }
 .room-badge-inner {
-  position: absolute; left: 7%; right: 6.5%; top: 33%; bottom: 20%;
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  position: absolute; left: 7.5%; right: 6.5%; top: 33%; bottom: 20%;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
 }
 .room-copy-chip {
-  display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none;
+  display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none;
   border-radius: 50%;
   background: linear-gradient(180deg, #c1ece0 0%, var(--mint) 65%, #83cab5 100%);
   border: 2px solid var(--ink); color: var(--ink-deep);
   box-shadow: inset 0 -2px 0 var(--mint-deep);
 }
-.room-copy-chip .btn-icon { width: 16px; height: 16px; }
+.room-copy-chip .btn-icon { width: 14px; height: 14px; }
 
-#lobby-title { font-size: clamp(17px, 2.2vw, 22px); font-weight: 900; color: var(--ink); line-height: 1; white-space: nowrap; }
-#lobby-code { color: #a46834; letter-spacing: 0.05em; }
+#lobby-title { font-size: clamp(15px, 1.8vw, 18px); font-weight: 900; color: var(--ink); line-height: 1; white-space: nowrap; }
+#lobby-code { color: #a46834; letter-spacing: 0.04em; }
 
 .broker-pill {
   display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px;
+  margin-bottom: 6px;
   font-size: 12px; font-weight: 800; letter-spacing: 0.02em; color: #fff;
   background: var(--dim); border: 2px solid var(--ink);
 }
@@ -861,14 +877,14 @@ button.room-badge {
 .broker-pill.offline { background: var(--coral-deep); border-color: var(--ink); }
 
 .broker-retry {
-  font-size: 12px; padding: 3px 10px; min-height: 26px; border-radius: 999px;
+  font-size: 12px; padding: 3px 10px; min-height: 26px; border-radius: 999px; margin-bottom: 6px;
 }
 
-.lobby-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
-#lobby-go { padding: 9px 20px; font-size: 16px; min-height: 44px; border-radius: 15px; margin-top: 7px; }
+.lobby-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; flex: none; }
+#lobby-go { padding: 8px 18px; font-size: 15px; height: 42px; min-height: 42px; border-radius: 14px; margin-top: 0; }
 #lobby-go .ui-btn-img { display: none; }
 #lobby-go.has-img {
-  padding: 0; min-height: 0; height: 46px; border: 0; background: none; box-shadow: none;
+  padding: 0; min-height: 0; height: 42px; border: 0; background: none; box-shadow: none;
 }
 #lobby-go.has-img .ui-btn-img {
   display: block; height: 100%; width: auto; pointer-events: none;
@@ -884,19 +900,19 @@ button.room-badge {
 .lobby-col { display: grid; gap: 10px; align-content: start; min-width: 0; }
 
 /* Illustrated Join by Room Code Field + Golden Join Button (input-join-code-blank.png) */
-.lobby-join-wrap { display: grid; gap: 6px; }
+.lobby-join-wrap { display: inline-flex; align-items: flex-end; flex: none; margin-bottom: 2px; }
 .join-row {
-  position: relative; width: 100%; max-width: 440px; aspect-ratio: 594 / 105;
+  position: relative; width: clamp(202px, 22vw, 232px); aspect-ratio: 594 / 105; flex: none;
 }
 .join-bg {
   position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none;
   filter: drop-shadow(0 3px 6px rgb(63 36 18 / 0.18));
 }
 .join-row input {
-  position: absolute; left: 12.6%; right: 26%; top: 14%; bottom: 18%;
-  border: 0; background: transparent; padding: 0 6px;
-  font: inherit; font-size: clamp(13px, 1.5vw, 15px); font-weight: 700; color: var(--ink);
-  text-transform: uppercase; letter-spacing: 0.08em;
+  position: absolute; left: 13%; right: 26%; top: 12%; bottom: 16%;
+  border: 0; background: transparent; padding: 0 4px;
+  font: inherit; font-size: clamp(12px, 1.35vw, 13.5px); font-weight: 700; color: var(--ink);
+  text-transform: uppercase; letter-spacing: 0.06em;
 }
 .join-row input::placeholder { text-transform: none; letter-spacing: 0; color: var(--dim); font-weight: 600; }
 .join-row input:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -909,78 +925,86 @@ button#join-room.join-hit {
 button#join-room.join-hit:hover:not(:disabled) { background: rgb(255 255 255 / 0.16); filter: none; }
 button#join-room.join-hit:active:not(:disabled) { background: rgb(92 58 33 / 0.12); transform: none; box-shadow: none; }
 
-.status {
-  margin: 0 !important; padding: 8px 12px; border-radius: 12px;
-  background: #ffe999; color: var(--ink-deep); border: 2px solid var(--ink);
-  font-size: 13px; font-weight: 700;
+.lobby-name-row {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
 }
-
 .lobby-name {
-  display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center;
+  flex: 1 1 auto; min-width: 0;
   font-size: 13px; font-weight: 800; color: var(--cream);
   text-shadow: 0 1px 4px rgb(43 22 14 / 0.85);
 }
+.lobby-name span { white-space: nowrap; }
 .lobby-name input {
-  font: inherit; font-size: 14px; font-weight: 700; color: var(--ink);
+  font: inherit; font-size: 13.5px; font-weight: 700; color: var(--ink);
   text-shadow: none;
-  background: var(--glass); border: 2.5px solid var(--ink); border-radius: 13px;
-  padding: 7px 12px; min-width: 0; min-height: 40px;
-  box-shadow: inset 0 2px 4px rgb(92 58 33 / 0.08), 0 3px 0 rgb(92 58 33 / 0.16);
+  background: linear-gradient(180deg, #f8f2e7 0%, #ffffff 22%, #fffdf9 88%, #f5ead8 100%);
+  border: 2.5px solid #c49b72; border-radius: 12px;
+  padding: 6px 11px; width: 100%; min-width: 0; height: 38px;
+  box-shadow: inset 0 2px 4px rgb(92 58 33 / 0.08), 0 3px 6px rgb(63 36 18 / 0.18);
 }
-.lobby-name input:focus { outline: 3px solid var(--yellow); outline-offset: 1px; }
+.lobby-name input::placeholder { color: var(--dim); font-weight: 600; }
+.lobby-name input:focus {
+  outline: none; border-color: #d9a030;
+  box-shadow: 0 0 6px rgb(255 216 77 / 0.9), 0 3px 6px rgb(63 36 18 / 0.18);
+}
 .lobby-name input:disabled { opacity: 0.55; cursor: not-allowed; }
 
-/* Player Slots Counter & List */
-.slots-head { display: flex; align-items: center; }
+/* Player Slots Counter & 2-Column Fixed-Height List */
 .slots-pill {
-  display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; height: 34px; flex: none;
+  border-radius: 999px; white-space: nowrap;
   background: var(--glass); border: 2px solid var(--ink); color: var(--ink);
   font-size: 12px; font-weight: 800;
   box-shadow: 0 2px 0 rgb(92 58 33 / 0.18);
 }
 .paw-ico { width: 15px; height: 15px; flex: none; object-fit: contain; display: block; }
 
-#lobby-players { list-style: none; display: grid; gap: 7px; }
+#lobby-players {
+  list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+}
 #lobby-players li {
-  display: grid; grid-template-columns: 30px 10px minmax(0, 1fr) auto; gap: 8px; align-items: center;
-  padding: 6px 10px; border-radius: 14px;
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 7px; align-items: center;
+  height: 44px; padding: 0 9px; border-radius: 13px; min-width: 0;
   background: var(--glass); border: 2.5px solid var(--ink);
-  font-size: 14px; font-weight: 800; color: var(--ink);
+  font-size: 13.5px; font-weight: 800; color: var(--ink);
   box-shadow: inset 0 -2px 0 var(--cream-bevel), 0 3px 0 rgb(92 58 33 / 0.16);
 }
 #lobby-players .slot-avatar {
-  width: 30px; height: 30px; border-radius: 50%;
+  width: 28px; height: 28px; border-radius: 50%;
   object-fit: contain; object-position: bottom center; padding: 2px 1px 0;
   border: 2px solid var(--ink); background: #f0e2ca;
 }
-#lobby-players .slot-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink); }
 #lobby-players li b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 #lobby-players li.slot-empty {
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  padding: 8px 12px;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  height: 44px; padding: 0 10px;
   background: rgb(255 249 238 / 0.8);
   border: 2px dashed rgb(92 58 33 / 0.42);
   box-shadow: none;
 }
 #lobby-players .slot-paw { display: inline-grid; place-items: center; opacity: 0.72; }
-#lobby-players .slot-paw .paw-ico { width: 17px; height: 17px; }
+#lobby-players .slot-paw .paw-ico { width: 16px; height: 16px; }
 #lobby-players li.slot-empty b { color: var(--dim); font-weight: 700; }
 
-#lobby-players .player-right { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+#lobby-players .player-right { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .slot-tag {
-  padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+  display: inline-flex; align-items: center; height: 22px; padding: 0 8px;
+  border-radius: 999px; font-size: 10.5px; font-weight: 800; line-height: 1;
   background: var(--cream-soft); color: var(--dim); border: 1.8px solid rgb(92 58 33 / 0.25);
 }
 .slot-tag.host { background: #ffd84d; color: var(--ink-deep); border-color: var(--ink); }
 .slot-tag.ready { background: var(--online); color: #fff; border-color: #2f7539; }
 #lobby-players .bot-fill {
-  padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800;
+  display: inline-flex; align-items: center; height: 22px; padding: 0 8px;
+  border-radius: 999px; font-size: 10.5px; font-weight: 800; line-height: 1;
   background: #ffe999; border: 1.8px solid var(--ink); color: var(--ink);
 }
 .kick-btn {
-  font-size: 11px; padding: 3px 9px; min-height: 26px; border-radius: 8px;
-  background: var(--coral); color: var(--ink-deep); border-width: 2px;
+  display: inline-flex; align-items: center; height: 22px; min-height: 22px;
+  font-size: 10.5px; line-height: 1; padding: 0 7px; border-radius: 7px;
+  background: var(--coral); color: var(--ink-deep); border-width: 1.8px;
 }
 
 /* Cat Character Cards with Ears, Crown & SELECTED Ribbon (Sheet 2) */
@@ -1338,13 +1362,15 @@ dd, #standings span { font-weight: 800; color: var(--ink-deep); font-variant-num
   #menu .menu-list { width: min(230px, 40vw); margin-top: 10px; gap: 8px; }
   .btn-settings-img { width: 100%; }
   .side-head { margin-bottom: 8px; }
-  button.room-badge { width: 210px; }
-  .room-copy-chip { width: 24px; height: 24px; }
-  .room-copy-chip .btn-icon { width: 13px; height: 13px; }
-  #lobby-title { font-size: 15px; }
-  #lobby-go { min-height: 38px; padding: 6px 14px; font-size: 14px; }
-  #lobby-go.has-img { height: 39px; padding: 0; }
-  button.btn-icon-img { height: 40px; }
+  button.room-badge { width: 172px; }
+  .room-copy-chip { width: 22px; height: 22px; }
+  .room-copy-chip .btn-icon { width: 12px; height: 12px; }
+  #lobby-title { font-size: 14px; }
+  .join-row { width: 188px; }
+  .join-row input { font-size: 11.5px; }
+  #lobby-go { height: 36px; min-height: 36px; padding: 5px 14px; font-size: 13.5px; }
+  #lobby-go.has-img { height: 36px; padding: 0; }
+  button.btn-icon-img { height: 43px; }
   #corner-hud { top: var(--pad-top); right: var(--pad-right); gap: 6px; }
   #place-badge { width: 46px; height: 54px; }
   .rank-pill { width: 42px; height: 42px; font-size: 15px; }
@@ -1367,9 +1393,14 @@ dd, #standings span { font-weight: 800; color: var(--ink-deep); font-variant-num
   #lobby { padding-bottom: max(84px, calc(var(--safe-bottom) + 76px)); }
   .lobby-grid { gap: 10px 18px; }
   .lobby-col { gap: 7px; }
-  .lobby-name input { min-height: 34px; font-size: 13px; }
-  #lobby-players li { padding: 4px 8px; font-size: 12.5px; }
+  .lobby-name { font-size: 12px; }
+  .lobby-name input { height: 32px; font-size: 12.5px; padding: 4px 9px; border-radius: 10px; }
+  .slots-pill { height: 30px; font-size: 11px; padding: 0 9px; }
+  #lobby-players li,
+  #lobby-players li.slot-empty { height: 36px; padding: 0 8px; font-size: 12px; }
+  #lobby-players li { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 6px; }
   #lobby-players .slot-avatar { width: 24px; height: 24px; }
+  .slot-tag, #lobby-players .bot-fill, .kick-btn { height: 20px; min-height: 20px; font-size: 10px; padding: 0 6px; }
   .lobby-opts { gap: 6px 8px; }
   .lobby-opts select { padding: 5px 8px; font-size: 13px; min-height: 34px; }
   .toggle-row { min-height: 34px; padding: 0 9px; }

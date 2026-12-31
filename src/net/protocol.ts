@@ -267,7 +267,7 @@ export function decodeSnapshot(data: Uint8Array): SnapshotPacket | null {
 }
 
 /** Room code generator avoiding look-alike characters (0/O, 1/I/L). */
-export function makeRoomCode(length = 6): string {
+export function makeRoomCode(length = 5): string {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
   let out = ''
   for (let i = 0; i < length; i++) out += chars[Math.floor(Math.random() * chars.length)]

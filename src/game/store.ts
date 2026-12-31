@@ -41,7 +41,7 @@ export function defaultQuality(touch = isTouchDevice()): Settings['quality'] {
 
 export function defaultSettings(touch = isTouchDevice()): Settings {
   return {
-    cat: 'grey', track: 'living', playerName: '',
+    cat: 'grey', track: 'random', playerName: '',
     quality: defaultQuality(touch), master: 1, music: 0.75, engine: 1, effects: 1, cameraSpeed: 0.5, viewWidth: 0.5,
     hints: !touch, diagnostics: false, diagnosticsPos: 'top',
     touchMode: 'auto', controlScheme: 'arrows', autoAccelerate: true,
@@ -111,6 +111,14 @@ export function loadSettings(): Settings {
         saveSettings(settings)
       }
       localStorage.setItem('nyankart.opacityDefault', '0.5')
+    }
+    // One-time migration so existing players upgrading from the old 'living' default start on Random track.
+    if (localStorage.getItem('nyankart.trackDefault') !== 'random') {
+      if (settings.track === 'living') {
+        settings.track = 'random'
+        saveSettings(settings)
+      }
+      localStorage.setItem('nyankart.trackDefault', 'random')
     }
     return settings
   } catch {

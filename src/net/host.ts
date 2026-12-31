@@ -187,7 +187,7 @@ export class RaceHost {
     if (msg.type === 'rename' && this.lobby.phase === 'lobby') {
       const player = this.lobby.players.find(p => p.id === seat.id)
       if (!player || player.ready) return
-      const clean = msg.name.trim().slice(0, 16)
+      const clean = msg.name.trim().slice(0, 30)
       if (!clean || clean === player.name) return
       player.name = clean
       this.notifyLobby()
@@ -223,7 +223,7 @@ export class RaceHost {
   }
 
   private handleHello(seat: GuestSeat, rawName: string, preferredCat: string, token: string) {
-    const cleanName = rawName.trim().slice(0, 16) || `Cat ${this.lobby.players.length + 1}`
+    const cleanName = rawName.trim().slice(0, 30) || `Cat ${this.lobby.players.length + 1}`
 
     // Reclaim an existing disconnected seat if the token matches.
     if (token) {
@@ -350,7 +350,7 @@ export class RaceHost {
 
   renameHost(rawName: string) {
     if (this.lobby.phase !== 'lobby') return
-    const clean = rawName.trim().slice(0, 16)
+    const clean = rawName.trim().slice(0, 30)
     if (!clean || clean === this.lobby.players[0].name) return
     this.lobby.players[0].name = clean
     this.notifyLobby()

@@ -136,6 +136,13 @@
               </span>
             </span>
           </button>
+          <div id="lobby-join-bar" class="lobby-join-wrap">
+            <div class="join-row">
+              <img class="join-bg" src="./ui/input-join-code-blank.png" alt="" draggable="false" />
+              <input id="join-code" type="text" maxlength="8" placeholder="Join code" autocomplete="off" spellcheck="false" aria-label="Join by room code" />
+              <button type="button" id="join-room" class="join-hit" aria-label="Join"><span class="sr">Join</span></button>
+            </div>
+          </div>
           <span id="lobby-broker" class="broker-pill" hidden></span>
           <button type="button" id="lobby-retry" class="broker-retry" hidden>Retry</button>
         </div>
@@ -148,24 +155,16 @@
           <button type="button" id="lobby-leave" class="ui-img-btn btn-icon-img" aria-label="Main menu" title="Main menu">
             <img class="ui-btn-img" src="./ui/btn-main-menu-icon.png" alt="" draggable="false" />
           </button>
-          <button type="button" class="ui-img-btn btn-icon-img" data-open="settings" aria-label="Settings" title="Settings">
+          <button type="button" id="lobby-settings" class="ui-img-btn btn-icon-img" data-open="settings" aria-label="Settings" title="Settings">
             <img class="ui-btn-img" src="./ui/btn-settings-icon.png" alt="" draggable="false" />
           </button>
         </div>
       </div>
       <div class="lobby-grid">
         <div class="lobby-col">
-          <div id="lobby-join-bar" class="lobby-join-wrap">
-            <div class="join-row">
-              <img class="join-bg" src="./ui/input-join-code-blank.png" alt="" draggable="false" />
-              <input id="join-code" type="text" maxlength="8" placeholder="Join by room code" autocomplete="off" spellcheck="false" aria-label="Join by room code" />
-              <button type="button" id="join-room" class="join-hit" aria-label="Join"><span class="sr">Join</span></button>
-            </div>
-            <p id="join-status" class="status" role="status" hidden></p>
-          </div>
-          <label class="lobby-name"><span>Your name</span><input id="lobby-name" type="text" maxlength="16" placeholder="Cat driver" autocomplete="off" /></label>
-          <div class="slots-head">
-            <span id="lobby-status" class="slots-pill" role="status"></span>
+          <div class="lobby-name-row">
+            <label class="lobby-name"><span>Name</span><input id="lobby-name" type="text" maxlength="30" placeholder="Cat driver" autocomplete="off" /></label>
+            <span id="lobby-status" class="slots-pill" role="status"><img class="paw-ico" src="./ui/icon-paw.png" alt="" draggable="false" /><span id="lobby-status-text"></span></span>
           </div>
           <ol id="lobby-players"></ol>
         </div>
@@ -208,8 +207,8 @@
             </label>
           </div>
           <p id="lobby-guest-opts" class="lobby-summary" hidden></p>
-          <p id="lobby-note" class="lobby-hint"></p>
-          <p id="lobby-records" class="lobby-records"></p>
+          <p id="lobby-note" class="lobby-hint" hidden></p>
+          <p id="lobby-records" class="lobby-records" hidden></p>
         </div>
       </div>
     </section>
@@ -437,6 +436,7 @@
       </div>
     </section>
 
+    <p id="join-status" class="toast" role="status" hidden></p>
     <p id="busy" role="status" hidden>Setting up the track…</p>
     <div id="loading" role="status"><p id="loading-text">Loading…</p><div class="bar"><i id="loading-bar"></i></div></div>
     <script type="module" src="/src/main.ts"></script>

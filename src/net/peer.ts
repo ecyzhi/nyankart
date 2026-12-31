@@ -109,7 +109,7 @@ function classifyInbound(bytes: Uint8Array, channel: Channel): Channel {
 
 /** Opens a host peer on PeerJS under `nyankart-<CODE>` and auto-reconnects to the broker after mobile app switches. */
 export async function createPeerHost(preferredCode?: string, options?: PeerJSOption): Promise<HostTransport> {
-  const roomCode = cleanRoomCode(preferredCode ?? '') || makeRoomCode(6)
+  const roomCode = cleanRoomCode(preferredCode ?? '') || makeRoomCode(5)
   const peerId = ROOM_PREFIX + roomCode
   const iceServers = options?.config?.iceServers ?? await resolveIceServers()
 
@@ -278,7 +278,7 @@ export async function createPeerHost(preferredCode?: string, options?: PeerJSOpt
  * Solo players can configure and start right away even if offline; friends can join as soon as the broker opens.
  */
 export function createRoomHostTransport(preferredCode?: string, options?: PeerJSOption): HostTransport {
-  let currentCode = cleanRoomCode(preferredCode ?? '') || makeRoomCode(6)
+  let currentCode = cleanRoomCode(preferredCode ?? '') || makeRoomCode(5)
   let inner: HostTransport | null = null
   let status: BrokerStatus = 'connecting'
   let closed = false
@@ -316,7 +316,7 @@ export function createRoomHostTransport(preferredCode?: string, options?: PeerJS
         if (closed || myAttempt !== attemptId) return
         const msg = err instanceof Error ? err.message : ''
         if (retriesLeft > 0 && /already in use/i.test(msg)) {
-          currentCode = makeRoomCode(6)
+          currentCode = makeRoomCode(5)
           for (const cb of codeCbs) cb(currentCode)
           connect(currentCode, retriesLeft - 1)
           return

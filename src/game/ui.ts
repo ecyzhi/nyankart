@@ -251,6 +251,7 @@ export class UI {
   private lastMusicChange = -1
   private musicSnap: MusicSnapshot | null = null
   private musicFreshTimer: number | null = null
+  private joinToastTimer: number | null = null
   private lastPlaceRendered = -1
   private lastCountRendered = ''
   private readonly act: Actions
@@ -298,7 +299,7 @@ export class UI {
     const codeInput = el<HTMLInputElement>('join-code')
     lobbyNameInput.value = settings.playerName
     lobbyNameInput.addEventListener('input', () => {
-      const trimmed = lobbyNameInput.value.trim().slice(0, 16)
+      const trimmed = lobbyNameInput.value.trim().slice(0, 30)
       this.settings = { ...this.settings, playerName: trimmed }
       act.settings(this.settings)
       if (trimmed) act.lobbyName(trimmed)
@@ -803,23 +804,24 @@ export class UI {
     }
     this.renderTiltStatus()
   }
-  showRoomRecords(r: Records, trackId: string) {
-    if (trackId === 'random') {
-      text('lobby-records', 'Random track — best times are kept per track')
-      return
-    }
-    const t = this.tracks.find(item => item.id === trackId) ?? this.track
-    const dist = `${t.place}, ${Math.round(t.length / TOY)} m`
-    const rec = r.bestLap > 0
-      ? `Best lap ${clock(r.bestLap)} · Best race ${r.bestRace > 0 ? clock(r.bestRace) : '-'}`
-      : 'No best lap yet'
-    text('lobby-records', `${dist} · ${rec}`)
+  showRoomRecords(_r: Records, _trackId: string) {
+    el('lobby-records').hidden = true
   }
 
   setJoinStatus(message: string, busy = false) {
     const box = el('join-status')
+    if (this.joinToastTimer !== null) {
+      clearTimeout(this.joinToastTimer)
+      this.joinToastTimer = null
+    }
     box.hidden = !message
     box.textContent = message
+    if (message) {
+      this.joinToastTimer = setTimeout(() => {
+        box.hidden = true
+        this.joinToastTimer = null
+      }, 4000) as unknown as number
+    }
     el<HTMLButtonElement>('join-room').disabled = busy
     el<HTMLInputElement>('join-code').disabled = busy
   }
@@ -872,9 +874,7 @@ export class UI {
       : lobby.players.length > 1
         ? `${lobby.players.length} / ${lobby.maxPlayers} players · ${readyCount} ready`
         : `${lobby.players.length} / ${lobby.maxPlayers} players`
-    const statusEl = el('lobby-status')
-    const statusHtml = `${PAW_IMG()}<span>${summary}</span>`
-    if (statusEl.innerHTML !== statusHtml) statusEl.innerHTML = statusHtml
+    text('lobby-status-text', summary)
 
     show('lobby-join-bar', isHost && lobby.phase === 'lobby')
 
@@ -890,12 +890,9 @@ export class UI {
         avatar.src = catPortraitUrl(look)
         avatar.alt = ''
         avatar.draggable = false
-        const dot = document.createElement('i')
-        dot.className = 'slot-dot'
-        dot.style.background = look.mapColor
         const label = document.createElement('b')
-        const tags = [p.host ? 'host' : '', p.id === myId ? 'you' : ''].filter(Boolean).join(', ')
-        label.textContent = `${p.name} — ${look.name}${tags ? ` (${tags})` : ''}`
+        label.textContent = p.name
+        label.title = p.name
         const state = document.createElement('span')
         state.textContent = !p.connected ? 'reconnecting…' : p.host ? 'host' : p.ready ? 'ready' : 'waiting'
         state.className = !p.connected ? 'slot-tag' : p.host ? 'slot-tag host' : p.ready ? 'slot-tag ready' : 'slot-tag'
@@ -911,7 +908,7 @@ export class UI {
           kick.addEventListener('click', () => this.act.lobbyKick(p.id))
           right.append(kick)
         }
-        li.append(avatar, dot, label, right)
+        li.append(avatar, label, right)
       } else {
         li.className = 'slot-empty'
         const paw = document.createElement('span')
@@ -969,17 +966,7 @@ export class UI {
       text('lobby-guest-opts', `Track: ${tName} · Players: ${lobby.players.length}/${lobby.maxPlayers} · Bot: ${botText} · Auto reset: ${lobby.autoReset ? 'On' : 'Off'}`)
     }
 
-    const emptySlots = Math.max(0, lobby.maxPlayers - lobby.players.length)
-    const hints: string[] = []
-    if (emptySlots > 0) {
-      if (lobby.bots !== 'none') hints.push(`${emptySlots} empty ${emptySlots === 1 ? 'slot' : 'slots'} will fill with ${lobby.bots} bots on start.`)
-      else hints.push(lobby.players.length === 1 ? 'Empty slots stay open — press Start to race solo.' : 'Empty slots stay open on start.')
-    }
-    if (!lobby.autoReset) {
-      hints.push(isTouchDevice() ? 'Auto reset off — drive around freely; tap ↺ to reset.' : 'Auto reset off — drive around freely; press R to reset.')
-    }
-    text('lobby-note', hints.join(' '))
-    show('lobby-note', hints.length > 0)
+    show('lobby-note', false)
 
     const goBtn = el<HTMLButtonElement>('lobby-go')
     const leaveBtn = el<HTMLButtonElement>('lobby-leave')
