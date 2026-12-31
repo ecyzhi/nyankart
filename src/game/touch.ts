@@ -134,7 +134,7 @@ export class TouchController {
   // Layout editor draft state
   private draftLayout: CustomLayout = {}
   private draftFlip = false
-  private draftOpacity = 0.6
+  private draftOpacity = 0.5
   private selectedId: ControlId = 'drift'
   private dragState: { pointerId: number; id: ControlId; offsetX: number; offsetY: number } | null = null
   private onEditorSave: ((result: EditorResult) => void) | null = null
@@ -218,6 +218,7 @@ export class TouchController {
     this.bindGlobalPointers()
     this.bindToolbar()
     this.checkInitialTiltSupport()
+    window.visualViewport?.addEventListener('resize', () => { if (!this.root.hidden) this.renderLayout() })
     this.renderLayout()
   }
 
@@ -328,7 +329,10 @@ export class TouchController {
     this.tiltBar.hidden = !(this.enabled && this.driving && !this.editing && this.config.scheme === 'tilt')
     this.toolbar.hidden = !this.editing
     this.syncTiltButton()
-    if (show) this.renderLayout()
+    if (show) {
+      this.renderLayout()
+      requestAnimationFrame(() => { if (!this.root.hidden) this.renderLayout() })
+    }
   }
 
   /** Clears every held touch so opening a menu or rotating never leaves steering stuck. */
@@ -415,16 +419,31 @@ export class TouchController {
   }
 
   /** Measures the actual rendered (or estimated) pixel size of a touch button. */
-  private buttonSize(id: ControlId, w: number, h: number): { w: number; h: number } {
+  private buttonSize(id: ControlId, _w: number, h: number): { w: number; h: number } {
     const btn = this.buttons.get(id)!
     if (btn.offsetWidth > 0 && btn.offsetHeight > 0) return { w: btn.offsetWidth, h: btn.offsetHeight }
-    if (id === 'pause' || id === 'reset' || id === 'camera') { const s = clamp(h * 0.14, 48, 56); return { w: s, h: s } }
-    if (id === 'left' || id === 'right') return { w: clamp(w * 0.13, 92, 126), h: clamp(h * 0.24, 86, 114) }
+    if (id === 'pause' || id === 'reset' || id === 'camera') { const s = clamp(h * 0.14, 50, 58); return { w: s, h: s } }
+    if (id === 'left' || id === 'right') { const s = clamp(h * 0.24, 88, 116); return { w: s, h: s } }
     if (id === 'wheel') { const s = clamp(h * 0.34, 124, 162); return { w: s, h: s } }
     if (id === 'drift' || id === 'driftL') { const s = clamp(h * 0.34, 122, 156); return { w: s, h: s } }
     if (id === 'brake' || id === 'brakeL') { const s = clamp(h * 0.17, 62, 78); return { w: s, h: s } }
     const s = clamp(h * 0.22, 78, 96)
     return { w: s, h: s }
+  }
+
+  private hudMetrics() {
+    const W = Math.max(1, this.root.clientWidth || window.innerWidth)
+    const H = Math.max(1, this.root.clientHeight || window.innerHeight)
+    const cs = getComputedStyle(this.root)
+    const padFallback = clamp(Math.min(W, H) * 0.025, 14, 20)
+    return {
+      W,
+      H,
+      padT: parseFloat(cs.paddingTop) || padFallback,
+      padR: parseFloat(cs.paddingRight) || padFallback,
+      padB: parseFloat(cs.paddingBottom) || padFallback,
+      padL: parseFloat(cs.paddingLeft) || padFallback,
+    }
   }
 
   /**
@@ -436,14 +455,7 @@ export class TouchController {
     const custom = cfg.layout[id]
     if (custom) return clampSlot(custom)
 
-    const W = Math.max(1, window.innerWidth)
-    const H = Math.max(1, window.innerHeight)
-    const cs = getComputedStyle(this.root)
-    const padFallback = clamp(Math.min(W, H) * 0.02, 12, 18)
-    const padT = parseFloat(cs.paddingTop) || padFallback
-    const padR = parseFloat(cs.paddingRight) || padFallback
-    const padB = parseFloat(cs.paddingBottom) || padFallback
-    const padL = parseFloat(cs.paddingLeft) || padFallback
+    const { W, H, padT, padR, padB, padL } = this.hudMetrics()
 
     const util = this.buttonSize('pause', W, H)
     const uGap = 8
@@ -546,8 +558,7 @@ export class TouchController {
     }
 
     // Publish the right edge and height of the top-left utility row so the Race BGM pill aligns on the exact same row.
-    const W = Math.max(1, window.innerWidth)
-    const H = Math.max(1, window.innerHeight)
+    const { W, H } = this.hudMetrics()
     const utilSz = this.buttonSize('pause', W, H)
     const cam = resolved.get('camera')
     if (cam) {
@@ -872,7 +883,7 @@ export class TouchController {
 
     resetBtn.addEventListener('click', () => {
       this.draftLayout = {}
-      this.draftOpacity = 0.6
+      this.draftOpacity = 0.5
       this.renderLayout()
     })
 

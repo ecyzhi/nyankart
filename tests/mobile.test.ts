@@ -128,11 +128,11 @@ test('mobile defaults pick lower picture quality and hide key hints while deskto
   assert.ok(mobile.quality === 'medium' || mobile.quality === 'low')
   assert.equal(mobile.hints, false)
   assert.equal(mobile.diagnosticsPos, 'top')
-  assert.equal(mobile.touchOpacity, 0.6)
+  assert.equal(mobile.touchOpacity, 0.5)
   assert.equal(desktop.quality, 'high')
   assert.equal(desktop.hints, true)
   assert.equal(desktop.diagnosticsPos, 'top')
-  assert.equal(desktop.touchOpacity, 0.6)
+  assert.equal(desktop.touchOpacity, 0.5)
 
   const migrated = sanitizeSettings({
     cat: 'snow', quality: 'medium', diagnosticsPos: 'bottom', controlScheme: 'invalid', touchMode: 'bad',

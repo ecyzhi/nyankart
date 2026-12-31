@@ -45,7 +45,7 @@ export function defaultSettings(touch = isTouchDevice()): Settings {
     quality: defaultQuality(touch), master: 1, music: 0.75, engine: 1, effects: 1, cameraSpeed: 0.5, viewWidth: 0.5,
     hints: !touch, diagnostics: false, diagnosticsPos: 'top',
     touchMode: 'auto', controlScheme: 'arrows', autoAccelerate: true,
-    steerSensitivity: 0.5, flipControls: false, touchOpacity: 0.6, touchLayout: {},
+    steerSensitivity: 0.5, flipControls: false, touchOpacity: 0.5, touchLayout: {},
   }
 }
 
@@ -103,7 +103,16 @@ function write(key: string, value: object) {
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem('nyankart.settings')
-    return sanitizeSettings(raw ? JSON.parse(raw) : null, defaultSettings())
+    const settings = sanitizeSettings(raw ? JSON.parse(raw) : null, defaultSettings())
+    // One-time migration so phones upgrading from the old 85%/60% defaults immediately get the new 50% default.
+    if (localStorage.getItem('nyankart.opacityDefault') !== '0.5') {
+      if (Math.abs(settings.touchOpacity - 0.85) < 0.01 || Math.abs(settings.touchOpacity - 0.6) < 0.01) {
+        settings.touchOpacity = 0.5
+        saveSettings(settings)
+      }
+      localStorage.setItem('nyankart.opacityDefault', '0.5')
+    }
+    return settings
   } catch {
     return defaultSettings()
   }

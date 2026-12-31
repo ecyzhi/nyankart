@@ -22,11 +22,11 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
-  --hud-pad: clamp(12px, 2vmin, 18px);
+  --hud-pad: clamp(14px, 2.5vmin, 20px);
   --pad-top: max(var(--hud-pad), calc(var(--safe-top) + 10px));
-  --pad-right: max(var(--hud-pad), calc(var(--safe-right) + 10px));
-  --pad-bottom: max(var(--hud-pad), calc(var(--safe-bottom) + 10px));
-  --pad-left: max(var(--hud-pad), calc(var(--safe-left) + 10px));
+  --pad-right: max(var(--hud-pad), calc(var(--safe-right) + 12px));
+  --pad-bottom: max(var(--hud-pad), calc(var(--safe-bottom) + 12px));
+  --pad-left: max(var(--hud-pad), calc(var(--safe-left) + 12px));
   font-family: 'Fredoka', 'Nunito', 'Segoe UI Rounded', 'Trebuchet MS', system-ui, sans-serif;
   color: var(--ink);
 }
@@ -589,7 +589,7 @@ body.touch-on #note { top: max(68px, 17dvh); }
 .touch-btn {
   position: absolute; z-index: 2; pointer-events: auto; touch-action: none;
   translate: -50% -50%; transform: scale(var(--ctrl-scale, 1));
-  opacity: var(--touch-opacity, 0.6);
+  opacity: var(--touch-opacity, 0.5);
   display: grid; place-items: center; gap: 1px; padding: 0; min-height: 0;
   color: var(--ink);
   border: 3px solid var(--ink);
@@ -605,28 +605,31 @@ body.touch-on #note { top: max(68px, 17dvh); }
 }
 
 .touch-btn.img-btn {
+  display: flex; align-items: center; justify-content: center;
+  min-width: 0; min-height: 0;
   background: none; border: 0; border-radius: 22px; box-shadow: none;
   overflow: visible;
 }
 .touch-btn.img-btn .ctrl-img {
   position: relative; z-index: 1;
-  width: 100%; height: 100%; object-fit: contain; display: block;
+  width: 100%; height: 100%; max-width: 100%; max-height: 100%;
+  object-fit: contain; display: block;
   pointer-events: none;
   filter: drop-shadow(0 5px 10px rgb(63 36 18 / 0.34));
   transition: filter 80ms ease;
 }
 .touch-btn.img-btn.pressed {
   transform: scale(calc(var(--ctrl-scale, 1) * 1.07));
-  opacity: min(1, calc(var(--touch-opacity, 0.6) + 0.28));
+  opacity: min(1, calc(var(--touch-opacity, 0.5) + 0.3));
   filter: brightness(1.07);
 }
 .touch-btn.img-btn.pressed .ctrl-img {
   filter: drop-shadow(0 0 14px rgb(255 216 77 / 0.85)) drop-shadow(0 4px 8px rgb(63 36 18 / 0.32));
 }
 
-/* Illustrated Caramel Cat-Eared Directional Arrow Pads (Sheet 1) */
+/* Illustrated Caramel Cat-Eared Directional Arrow Pads (square-matched to btn-left/right.png so image never overflows) */
 .ctrl-left, .ctrl-right {
-  width: clamp(92px, 13vw, 126px); height: clamp(86px, 24dvh, 114px);
+  width: clamp(88px, 24dvh, 116px); height: clamp(88px, 24dvh, 116px);
 }
 .ctrl-left::before, .ctrl-right::before { inset: -18px; }
 
@@ -687,7 +690,7 @@ body.touch-on #note { top: max(68px, 17dvh); }
 /* Illustrated Cream Cat-Eared Utility Buttons: Pause, Reset, Camera (Sheet 1) */
 .ctrl-util {
   width: clamp(50px, 14dvh, 58px); height: clamp(50px, 14dvh, 58px); border-radius: 50%;
-  opacity: min(1, calc(var(--touch-opacity, 0.6) + 0.25));
+  opacity: min(1, calc(var(--touch-opacity, 0.5) + 0.35));
 }
 .ctrl-util::before { inset: -6px; }
 
